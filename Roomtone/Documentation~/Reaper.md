@@ -18,6 +18,8 @@ ReaPack users can import `https://raw.githubusercontent.com/GalAzu/AudioManagers
 
 ## Name your regions
 
+![Levels and names in the Reaper tab](images/reaper.png)
+
 | Region | Becomes |
 |---|---|
 | `step_grass_01`, `step_grass_02` | One sound with two variations |

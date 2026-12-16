@@ -100,6 +100,8 @@ Put **Roomtone Listener** on the object that has your Audio Listener. It is opti
 - **Live** lists every sound that played or was refused, with the reason: cooldown, too many copies, out of range, no free voice. Start here when you cannot hear something.
 - **Check** looks through the project and the open scene. Its fixes change import settings and can be undone by changing the setting back.
 - **Loudness**, in the Check tab, measures your sounds and compares each one with the others on its bus. **Even out** matches the variations of one sound, so no footstep jumps out.
+
+![Loudness](images/loudness.png)
 - **Unity's Mute Audio** button silences the whole Editor. Roomtone shows a warning while it is on.
 
 ## Memory and voices

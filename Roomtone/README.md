@@ -16,6 +16,8 @@ Needs Unity 6000.0 or newer.
 
 ## Start
 
+![Setup](Documentation~/images/setup.png)
+
 The setup window opens by itself the first time. You can open it again from **Tools > Roomtone > Setup**.
 
 1. Choose 2D or 3D.
@@ -25,6 +27,8 @@ The setup window opens by itself the first time. You can open it again from **To
 5. Build the 2D or 3D demo and press Play.
 
 After that, everything is in **Tools > Roomtone > Open Roomtone** (Ctrl/Cmd + Shift + M).
+
+![3D demo](Documentation~/images/demo-3d.png)
 
 ## What each tab does
 
