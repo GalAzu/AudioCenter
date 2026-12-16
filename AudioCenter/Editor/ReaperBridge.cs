@@ -140,8 +140,16 @@ namespace AudioCenter.Editing
                     i.file = folder + "/" + Path.GetFileName(i.file);
                     if (!File.Exists(i.file)) throw new FileNotFoundException("A file is missing from the delivery.", i.file);
                 }
-                var clip = items[0].kind == "music" ? Music(items, rpp, folder) : Sound(items[0], rpp);
-                first = first != null ? first : clip;
+                if (items[0].kind == "music")
+                {
+                    var clip = Music(items, rpp, folder);
+                    first = first != null ? first : clip;
+                }
+                else foreach (var i in items)
+                {
+                    var clip = Sound(i, rpp);
+                    first = first != null ? first : clip;
+                }
             }
             AssetDatabase.SaveAssets();
             RoomGUI.ForgetWaveforms();
@@ -251,7 +259,8 @@ namespace AudioCenter.Editing
 
         static AudioClip Sound(Item item, string rpp)
         {
-            var placed = Place(item.file, item, rpp, "");
+            string layer = item.layer ?? "";
+            var placed = Place(item.file, item, rpp, layer);
             var sounds = RoomAssets.All<SoundEvent>();
             string family = ClipImport.BaseName(item.name);
             var users = sounds.Where(s => s.AllClips.Any(c => c.clip == placed.clip)).ToList();
@@ -272,19 +281,37 @@ namespace AudioCenter.Editing
                 else
                 {
                     Undo.RecordObject(sound, "Add clip from REAPER");
-                    // A sound can hold this family in one of its layers. New variations join it there.
-                    var home = sound.layers.Where(l => l != null).Select(l => l.clips)
-                        .FirstOrDefault(list => list.Any(c => c != null && Same(ReaperOrigin.Of(c.clip), rpp, family))) ?? sound.clips;
+                    var home = Home(sound, layer, c => Same(ReaperOrigin.Of(c), rpp, family) && (ReaperOrigin.Of(c).part ?? "") == layer, out bool newLayer);
+                    string fileName = FileName(layer.Length == 0 ? item.name : item.name + "_" + layer);
                     // A hand-made export with the same name is the same variation.
                     var old = home.FirstOrDefault(c => c != null && (c.clip == null ||
-                        ReaperOrigin.Of(c.clip) == null && string.Equals(c.clip.name, item.name, StringComparison.OrdinalIgnoreCase)));
-                    what = home.Count == 0 ? "Filled in" : old == null ? "New variation" : old.clip == null ? "Filled in" : "Replaced the old file";
+                        ReaperOrigin.Of(c.clip) == null && string.Equals(c.clip.name, fileName, StringComparison.OrdinalIgnoreCase)));
+                    what = newLayer ? "New layer" : home.Count == 0 ? "Filled in" : old == null ? "New variation" : old.clip == null ? "Filled in" : "Replaced the old file";
                     if (old != null) old.clip = placed.clip; else home.Add(new ClipEntry { clip = placed.clip });
                     EditorUtility.SetDirty(sound);
                 }
             }
             Report(placed.clip, sound, placed.isNew, what, placed.before == null ? null : ClipImport.BaseName(placed.before.name), family);
             return placed.clip;
+        }
+
+        /// <summary>
+        /// The list a new clip joins: where the other variations of this part are, else the layer with this name.
+        /// The first layer to arrive in an empty sound becomes its main clips.
+        /// </summary>
+        internal static List<ClipEntry> Home(SoundEvent sound, string layer, Func<AudioClip, bool> sibling, out bool isNew)
+        {
+            isNew = false;
+            var layers = sound.layers.Where(l => l != null).ToList();
+            var home = layers.Select(l => l.clips).Prepend(sound.clips).FirstOrDefault(list => list.Any(c => c != null && c.clip != null && sibling(c.clip)));
+            if (home != null || layer.Length == 0) return home ?? sound.clips;
+            var named = layers.FirstOrDefault(l => string.Equals(l.name, Nice(layer), StringComparison.OrdinalIgnoreCase));
+            if (named != null) return named.clips;
+            if (!sound.clips.Any(c => c != null && c.clip != null)) return sound.clips;
+            isNew = true;
+            var added = new SoundLayer { name = Nice(layer) };
+            sound.layers.Add(added);
+            return added.clips;
         }
 
         static bool Same(ReaperOrigin origin, string rpp, string family) =>

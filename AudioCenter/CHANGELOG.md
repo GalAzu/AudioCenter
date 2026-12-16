@@ -1,6 +1,23 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.0] - 2026-12-16
+
+Unity:
+
+- Layers: a sound can play several sets of clips together, each with its own variation, level, pitch, delay and chance.
+- Randomness: pan, start point, filter, chance, delay, and how rare large changes are. Presets, copy and paste.
+- Bursts, slow movement for loops, and duller sound at a distance.
+- Choose how many recent clips may not repeat. Play ten in a row to hear the range.
+- Sound Switch picks between sounds by name. Random Ambience takes several sounds and has limits and an area.
+- Game values can fall at another speed than they rise.
+
+REAPER. These scripts have still not been run inside REAPER itself:
+
+- Humanize window: random changes that never add up, numbered variations and scattered copies.
+- Split recordings into sounds, trim silence, match loudness, space items, make seamless loops, rename regions.
+- Tracks named `@swing` or `@tail` become layers of a sound, as they already did for music.
+
+Fixed:
 
 - The Editor's Pause button no longer drops playing sounds. Loops used to restart from the beginning when you resumed.
 - The Live tab's meters stay readable when the window is docked in a narrow column.

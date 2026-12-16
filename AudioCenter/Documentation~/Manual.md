@@ -20,6 +20,7 @@ New here? Begin with [Get started](Getting-started.md).
 | Asset | What it is |
 |---|---|
 | Sound Event | One thing that can be heard, with its variations |
+| Sound Switch | Picks one of several Sound Events by name or game value |
 | Music Track | An optional intro and one or more layers that loop together |
 | Audio Bus | A group of sounds with one volume |
 | Mix State | A temporary mix, such as Underwater or Low Health |
@@ -41,6 +42,20 @@ Press **Listen** to hear a sound as the game would play it. Press again for the 
 - **Cooldown** is the shortest time between two plays.
 - **Parameters** connect a game value to volume, pitch or a low-pass filter through a curve you draw.
 
+### Layers, randomness, bursts and movement
+
+A few files can sound like many. These are in the inspector of every Sound Event. The **× 10** button plays ten in a row, so you hear the range.
+
+- **Layers** play together with the main clips, and each picks its own clip. A body, a metal ring and a tail with three clips each give 27 combinations. A layer can have its own level, pitch, delay and chance, and can follow a game value. The number of combinations is shown.
+- **Randomness** sets how far each play moves in volume, pitch, left and right, start point and filter. Start with *Subtle*, *Natural* or *Wild*. *Copy* and *Paste* carry the settings to another sound. Spread decides whether large changes are as likely as small ones, or rare.
+- **Chance** lets a sound stay silent sometimes. **Delay** starts it a little late.
+- **Do not repeat last** keeps the most recent clips out of the draw.
+- **Burst** plays a sound several times in a row: automatic weapons, a handful of coins, rubble.
+- **Movement** lets volume and pitch wander slowly while a loop plays, so that wind and engines never stand still.
+- **Far away, cut above** makes distant sounds duller, as air does.
+
+**Sound Switch** is one call that plays different sounds: by a name, such as the weapon in hand, or by a game value, such as low, medium and high speed. Make one with **Create > Audio Center > Sound Switch**, then use it in place of a Sound Event.
+
 You can also use a Unity **Audio Random Container** in place of the clip list.
 
 ## Music
@@ -53,6 +68,7 @@ Set the tempo and beats per bar first. Changes land on the beat or bar only if t
 - **Intro** plays once, then the layers loop with no gap.
 - **Enter** decides when a new track takes over: at once, on the next beat, on the next bar, at the next exit cue, or at the end of the current track.
 - **Exit cues** are moments, counted in beats, where a track can be left without it sounding cut. Add them on the track, or as `exit` markers in REAPER.
+- **Or Next** lists more tracks that may follow. One is picked at random, so long sessions do not repeat in a fixed order.
 - **Stingers** are short sounds placed on the beat.
 
 Export all layers at the same length and sample rate, ending exactly on a bar. **Check** tells you when they do not match.
@@ -76,7 +92,7 @@ Fader moves made in Play mode are kept. Mute and solo are not.
 
 **Footsteps** finds what is under the character and asks the Surface Set which sound to play. It can match a physics material, a tag, a terrain layer or a tile. It counts distance walked, or you can call `Step` from an animation event.
 
-**Random Ambience** plays a sound at random times and places around the listener.
+**Random Ambience** plays sounds at random times and places around the listener. Give it several sounds, and set how often they play, how many may sound at once, and how near, far, high and low they may be.
 
 **Audio Zone** needs a collider with **Is Trigger** on. It can change ambience, music, music intensity and mix while the player is inside. The player object needs the tag set on the zone, which is `Player` by default.
 

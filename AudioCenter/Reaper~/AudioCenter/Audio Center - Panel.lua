@@ -1,5 +1,5 @@
 -- @description Audio Center: send sounds and music to Unity
--- @version 0.3.0
+-- @version 0.4.0
 -- @author Gal Azulay
 -- @link GitHub https://github.com/GalAzu/AudioCenter
 -- @about
@@ -7,10 +7,12 @@
 --   Needs the free Audio Center package in the Unity project. Works on plain REAPER.
 --   After installing, run "Audio Center - Listen for Unity" once.
 -- @changelog
---   First version.
+--   Humanize window, splitting, trimming, loops, loudness, spacing and renaming. Layered sounds.
 -- @provides
 --   [main] Audio Center - *.lua
 --   [nomain] audiocenter_core.lua
+--   [nomain] audiocenter_items.lua
+--   [nomain] audiocenter_humanize.lua
 local folder = debug.getinfo(1, "S").source:match("@(.*[/\\])")
 local M = dofile(folder .. "audiocenter_core.lua")
 local R = reaper
@@ -211,11 +213,12 @@ local function footer(w, h, hover)
     if any then send_picked() else M.send_action("changed", callbacks()) end
   end
   if button("Regions", 12 + (bw + 8), by, bw, bh) then run("Create regions from selected items") end
-  if button("Variations", 12 + (bw + 8) * 2, by, bw, bh) then run("Make variations of selected items") end
+  if button("Humanize", 12 + (bw + 8) * 2, by, bw, bh) then M.launch(folder, "Humanize selected items") end
   if button("Tools", 12 + (bw + 8) * 3, by, bw, bh) then
     gfx.x, gfx.y = gfx.mouse_x, gfx.mouse_y
-    local names = { "Send all regions to Unity", "Number selected regions as variations", "Add loop marker at cursor", "Add exit cue at cursor",
-      "Check regions", "Set up tracks for game audio", "Choose Unity project" }
+    local names = { "Send all regions to Unity", "Split recording into sounds", "Trim silence of selected items", "Match loudness of selected items",
+      "Space items evenly", "Make seamless loop", "Number selected regions as variations", "Rename regions", "Add loop marker at cursor",
+      "Add exit cue at cursor", "Check regions", "Set up tracks for game audio", "Choose Unity project" }
     local docked = gfx.dock(-1) & 1 == 1
     local choice = gfx.showmenu(table.concat(names, "|") .. "||" .. (docked and "!" or "") .. "Dock this panel")
     if choice == 1 then M.send_action("all", callbacks())

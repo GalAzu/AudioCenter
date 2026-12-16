@@ -3,7 +3,7 @@
 -- @noindex
 
 local R = reaper
-local M = { VERSION = "0.3.0", EXT = "Audio Center" }
+local M = { VERSION = "0.4.0", EXT = "Audio Center" }
 
 -- ---------------------------------------------------------------- small helpers
 
@@ -282,6 +282,24 @@ function M.rename_region(proj, region, name)
   end
 end
 
+function M.move_region(proj, region, start, stop)
+  if modern then
+    local pm = R.GetRegionOrMarker(proj, -1, region.guid)
+    -- The far edge goes first, so the region never turns inside out on its way.
+    local first, second = { "D_ENDPOS", stop }, { "D_STARTPOS", start }
+    if start < region.start then first, second = second, first end
+    R.SetRegionOrMarkerInfo_Value(proj, pm, first[1], first[2])
+    R.SetRegionOrMarkerInfo_Value(proj, pm, second[1], second[2])
+  else
+    R.SetProjectMarker2(proj, region.number, true, start, stop, region.name)
+  end
+end
+
+function M.move_marker(proj, marker, at)
+  if modern then R.SetRegionOrMarkerInfo_Value(proj, R.GetRegionOrMarker(proj, -1, marker.guid), "D_STARTPOS", at)
+  else R.SetProjectMarker2(proj, marker.number, false, at, 0, marker.name) end
+end
+
 function M.select_region(proj, region, on)
   if modern then
     R.SetRegionOrMarkerInfo_Value(proj, R.GetRegionOrMarker(proj, -1, region.guid), "B_UISEL", on and 1 or 0)
@@ -310,18 +328,6 @@ function M.selected_regions(proj)
   local cursor = R.GetCursorPosition()
   for _, r in ipairs(all) do if cursor >= r.start - 1e-6 and cursor < r.stop then out[#out + 1] = r end end
   return out
-end
-
--- Joins { start, stop } spans that touch or overlap.
-function M.group_items(list)
-  table.sort(list, function(a, b) return a.start < b.start end)
-  local groups = {}
-  for _, e in ipairs(list) do
-    local g = groups[#groups]
-    if g and e.start <= g.stop + 1e-4 then g.stop = math.max(g.stop, e.stop)
-    else groups[#groups + 1] = { start = e.start, stop = e.stop } end
-  end
-  return groups
 end
 
 -- ---------------------------------------------------------------- tracks
@@ -362,7 +368,8 @@ function M.outputs(proj, region)
     end
     return nil, "No track is called \"" .. region.layer .. "\" or \"@" .. region.layer .. "\". Name the track or folder that holds this layer."
   end
-  if region.kind == "music" then
+  -- Tracks called "@drums" or "@tail" become layers of the music or the sound.
+  if region.kind ~= "voice" then
     local out = {}
     for i = 0, R.CountTracks(proj) - 1 do
       local track = R.GetTrack(proj, i)
@@ -514,8 +521,17 @@ function M.problems(proj, region, regions, cache)
   elseif region.loop or #region.exits > 0 then
     add("has loop or exit markers, which only music uses. Start the name with \"mus_\"")
   end
-  local _, err = M.outputs(proj, region)
+  local outputs, err = M.outputs(proj, region)
   if err then add(err) end
+  if outputs and outputs[1].layer ~= "" and region.layer == "" then
+    for _, e in ipairs(cache.list) do
+      if e.start < region.stop - 1e-6 and e.stop > region.start + 1e-6 then
+        local t, inside = R.GetMediaItemTrack(e.item), false
+        while t and not inside do inside = M.track_name(t):match("^@") ~= nil t = R.GetParentTrack(t) end
+        if not inside then add("has items outside its \"@\" tracks, which Unity will not get") break end
+      end
+    end
+  end
   return out
 end
 
@@ -855,7 +871,8 @@ end
 
 M.ACTIONS = { "Listen for Unity", "Panel", "Send changed regions to Unity", "Send selected regions to Unity", "Send all regions to Unity",
   "Create regions from selected items", "Number selected regions as variations", "Make variations of selected items", "Check regions",
-  "Add loop marker at cursor", "Add exit cue at cursor", "Set up tracks for game audio", "Choose Unity project" }
+  "Humanize selected items", "Split recording into sounds", "Trim silence of selected items", "Make seamless loop", "Match loudness of selected items",
+  "Space items evenly", "Rename regions", "Add loop marker at cursor", "Add exit cue at cursor", "Set up tracks for game audio", "Choose Unity project" }
 
 -- Puts the actions in REAPER's action list, once for each version and script folder.
 function M.register(folder)
@@ -863,6 +880,12 @@ function M.register(folder)
   if R.GetExtState(M.EXT, "registered") == stamp then return end
   for i, name in ipairs(M.ACTIONS) do R.AddRemoveReaScript(true, 0, folder .. "Audio Center - " .. name .. ".lua", i == #M.ACTIONS) end
   R.SetExtState(M.EXT, "registered", stamp, true)
+end
+
+-- A window needs to run on its own, because a script can only have one.
+function M.launch(folder, name)
+  local id = R.AddRemoveReaScript(true, 0, folder .. "Audio Center - " .. name .. ".lua", true)
+  if id ~= 0 then R.Main_OnCommand(id, 0) end
 end
 
 M.STARTUP_MARK = "-- Audio Center: listen for Unity"

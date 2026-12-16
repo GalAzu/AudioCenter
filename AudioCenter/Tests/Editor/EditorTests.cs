@@ -34,6 +34,28 @@ namespace AudioCenter.Tests
             Assert.IsFalse(groups.Single(g => g.name == "rain_loop").music);
         }
 
+        [Test] public void LayersFromReaperFindTheirPlace()
+        {
+            var sound = ScriptableObject.CreateInstance<SoundEvent>();
+            System.Func<string, System.Func<AudioClip, bool>> part = p => c => c.name.EndsWith("_" + p);
+            void Add(string name, string layer, bool expectNew)
+            {
+                ReaperBridge.Home(sound, layer, part(layer), out bool isNew).Add(new ClipEntry { clip = Clip(name + "_" + layer) });
+                Assert.AreEqual(expectNew, isNew, name + " " + layer);
+            }
+            Add("sword_01", "body", false); // An empty sound: the first layer is the sound itself.
+            Add("sword_01", "metal_ring", true);
+            Add("sword_02", "body", false);
+            Add("sword_02", "metal_ring", false);
+            Assert.AreEqual(2, sound.clips.Count);
+            Assert.AreEqual(1, sound.layers.Count);
+            Assert.AreEqual(2, sound.layers[0].clips.Count);
+            sound.layers[0].clips.Clear();
+            ReaperBridge.Home(sound, "metal_ring", c => false, out bool again); // Found by name.
+            Assert.IsFalse(again);
+            UnityEngine.Object.DestroyImmediate(sound);
+        }
+
         [Test] public void ExampleAudioIsCleanAndLoopsOnTheBeat()
         {
             foreach (var pair in ExampleSynth.All())

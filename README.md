@@ -20,19 +20,19 @@ https://github.com/GalAzu/AudioCenter.git?path=/AudioCenter
 
 The setup window opens by itself. It makes your mixer, brings in your audio and can build a playable demo. The [illustrated guide](AudioCenter/Documentation~/Getting-started.md) shows each step.
 
-To stay on one version, add it to the end of the address: `?path=/AudioCenter#v0.3.0`
+To stay on one version, add it to the end of the address: `?path=/AudioCenter#v0.4.0`
 
 ## What you can do
 
 | | |
 |---|---|
-| **Sounds** | Variations, random volume and pitch, limits, cooldowns, distance curves, walls that muffle |
+| **Sounds** | Variations, layers, bursts, random volume, pitch, pan, start and filter, slow movement, limits, cooldowns, distance curves, walls that muffle |
 | **Music** | Layers that follow intensity, intros, changes on the beat or bar, exit cues, stingers |
 | **Mix** | Buses, ducking, mix states such as Underwater, volume sliders that save |
 | **World** | Emitters, zones, random ambience, footsteps that follow the ground |
 | **Speech** | A dialogue queue with captions |
 | **Find problems** | See what played and what was refused, and why. Check memory, import settings and loudness |
-| **REAPER** | Send regions to Unity as sounds and music, and go back to the session from Unity |
+| **REAPER** | Send regions to Unity as layered sounds and music, and go back to the session from Unity. Humanize, scatter, split, trim, loop and match loudness |
 
 ### Every sound in one place
 
@@ -76,7 +76,7 @@ Version 0.3 is an early release. Try it on a copy of your project first.
 | Unity 6000.0 to 6000.5 | Should work, not tested yet |
 | Mac and Web builds | Ran with version 0.1 |
 | Windows, phones, consoles | Not tested yet |
-| REAPER bridge | The Unity side was tested with a simulated delivery. **The scripts have not been run inside REAPER yet** |
+| REAPER bridge | The Unity side was tested with a simulated delivery. The scripts were run against a stand-in for REAPER. **They have not been run inside REAPER yet** |
 
 Tried it somewhere new? [Tell us what happened](https://github.com/GalAzu/AudioCenter/issues/new/choose), even if it just worked.
 
