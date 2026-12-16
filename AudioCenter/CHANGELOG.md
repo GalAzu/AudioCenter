@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- The Editor's Pause button no longer drops playing sounds. Loops used to restart from the beginning when you resumed.
+- The Live tab's meters stay readable when the window is docked in a narrow column.
+
 ## [0.3.0] - 2026-12-16
 
 - The package is now called Audio Center. Nothing else changed.

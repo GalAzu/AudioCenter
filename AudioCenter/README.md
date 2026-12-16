@@ -2,7 +2,9 @@
 
 Game audio for Unity 6, built so a sound designer can do the work without waiting for a programmer. 2D and 3D. Plain Unity audio: no middleware, no paid packages. MIT.
 
-![Library](Documentation~/images/library.png)
+![Unity with the 3D demo playing and Audio Center docked beside it](Documentation~/images/editor.png)
+
+![The Library tab](Documentation~/images/library.png)
 
 ## Install
 

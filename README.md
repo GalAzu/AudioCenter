@@ -4,7 +4,7 @@
 
 [Get started](AudioCenter/Documentation~/Getting-started.md) · [Manual](AudioCenter/Documentation~/Manual.md) · [REAPER](AudioCenter/Documentation~/Reaper.md) · [Contribute](CONTRIBUTING.md) · [Changes](AudioCenter/CHANGELOG.md)
 
-![The Library tab, with the variations of a footstep sound](AudioCenter/Documentation~/images/library.png)
+![Unity with the 3D demo playing and Audio Center docked beside it, showing every sound live](AudioCenter/Documentation~/images/editor.png)
 
 ## Install
 
@@ -33,6 +33,10 @@ To stay on one version, add it to the end of the address: `?path=/AudioCenter#v0
 | **Speech** | A dialogue queue with captions |
 | **Find problems** | See what played and what was refused, and why. Check memory, import settings and loudness |
 | **REAPER** | Send regions to Unity as sounds and music, and go back to the session from Unity |
+
+### Every sound in one place
+
+![The Library tab, with the variations of a footstep sound](AudioCenter/Documentation~/images/library.png)
 
 ### Music that reacts
 

@@ -191,6 +191,10 @@ namespace AudioCenter
             if (!starting)
             {
                 if (Paused) return true;
+#if UNITY_EDITOR
+                // The Editor's Pause button makes every source report that it stopped. They all come back on resume.
+                if (UnityEditor.EditorApplication.isPaused) return true;
+#endif
                 if (hadFollow && follow == null)
                 {
                     // The followed object was destroyed. One-shots finish where they are; loops must not live on.

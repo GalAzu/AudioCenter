@@ -65,12 +65,17 @@ namespace AudioCenter.Editing
                     if (!v.InUse) continue;
                     var row = EditorGUILayout.GetControlRect(false, 18);
                     if (v.Bus != null) EditorGUI.DrawRect(new Rect(row.x, row.y + 1, 4, row.height - 2), v.Bus.color);
-                    if (GUI.Button(new Rect(row.x + 8, row.y, 160, row.height), v.Sound.name, EditorStyles.label)) EditorGUIUtility.PingObject(v.Sound);
-                    GUI.Label(new Rect(row.x + 170, row.y, 150, row.height), v.Clip != null ? v.Clip.name : "", EditorStyles.miniLabel);
-                    RoomGUI.Meter(new Rect(row.x + 325, row.y + 5, Mathf.Max(20, row.width - 560), 8), v.Peak);
+                    // Columns shrink when the window is docked narrow, so the meter stays readable.
+                    float nameWidth = Mathf.Min(160, row.width * 0.24f);
+                    float clipWidth = Mathf.Min(150, row.width * 0.2f);
+                    float noteWidth = Mathf.Min(230, row.width * 0.3f);
+                    float meterX = 8 + nameWidth + 2 + clipWidth + 5;
+                    if (GUI.Button(new Rect(row.x + 8, row.y, nameWidth, row.height), v.Sound.name, EditorStyles.label)) EditorGUIUtility.PingObject(v.Sound);
+                    GUI.Label(new Rect(row.x + 10 + nameWidth, row.y, clipWidth, row.height), v.Clip != null ? v.Clip.name : "", EditorStyles.miniLabel);
+                    RoomGUI.Meter(new Rect(row.x + meterX, row.y + 5, Mathf.Max(20, row.width - meterX - noteWidth - 5), 8), v.Peak);
                     string flags = (v.Stopping ? "fading  " : "") + (v.Paused ? "paused  " : "") + (v.Occluded ? "behind wall  " : "");
                     string where = v.Sound.space == SpaceMode.Flat ? "" : $"{v.Distance:0.0} m  ";
-                    GUI.Label(new Rect(row.xMax - 230, row.y, 230, row.height), $"{flags}{where}{Decibels.FromLinear(v.Audibility):0.0} dB", RoomGUI.RightNote);
+                    GUI.Label(new Rect(row.xMax - noteWidth, row.y, noteWidth, row.height), $"{flags}{where}{Decibels.FromLinear(v.Audibility):0.0} dB", RoomGUI.RightNote);
                 }
                 using (new EditorGUILayout.HorizontalScope())
                 {
