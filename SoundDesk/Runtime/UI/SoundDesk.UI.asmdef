@@ -1,7 +1,0 @@
-{
-  "name": "SoundDesk.UI", "rootNamespace": "SoundDesk",
-  "references": ["SoundDesk", "UnityEngine.UI", "Unity.TextMeshPro"],
-  "autoReferenced": true,
-  "defineConstraints": ["SOUNDDESK_UGUI"],
-  "versionDefines": [{ "name": "com.unity.ugui", "expression": "2.0.0", "define": "SOUNDDESK_UGUI" }]
-}

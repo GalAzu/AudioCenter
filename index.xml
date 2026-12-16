@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<index version="1" name="Roomtone">
+  <category name="Roomtone">
+    <reapack name="Roomtone - Panel.lua" type="script" desc="Roomtone: send sounds and music to Unity">
+      <version name="0.2.0" author="Gal Azulay" time="2026-12-16T00:00:00Z">
+        <changelog><![CDATA[First version.]]></changelog>
+        <source file="Roomtone - Add exit cue at cursor.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioManagersForAll/main/Roomtone/Reaper~/Roomtone/Roomtone%20-%20Add%20exit%20cue%20at%20cursor.lua</source>
+        <source file="Roomtone - Add loop marker at cursor.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioManagersForAll/main/Roomtone/Reaper~/Roomtone/Roomtone%20-%20Add%20loop%20marker%20at%20cursor.lua</source>
+        <source file="Roomtone - Check regions.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioManagersForAll/main/Roomtone/Reaper~/Roomtone/Roomtone%20-%20Check%20regions.lua</source>
+        <source file="Roomtone - Choose Unity project.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioManagersForAll/main/Roomtone/Reaper~/Roomtone/Roomtone%20-%20Choose%20Unity%20project.lua</source>
+        <source file="Roomtone - Create regions from selected items.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioManagersForAll/main/Roomtone/Reaper~/Roomtone/Roomtone%20-%20Create%20regions%20from%20selected%20items.lua</source>
+        <source file="Roomtone - Listen for Unity.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioManagersForAll/main/Roomtone/Reaper~/Roomtone/Roomtone%20-%20Listen%20for%20Unity.lua</source>
+        <source file="Roomtone - Make variations of selected items.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioManagersForAll/main/Roomtone/Reaper~/Roomtone/Roomtone%20-%20Make%20variations%20of%20selected%20items.lua</source>
+        <source file="Roomtone - Number selected regions as variations.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioManagersForAll/main/Roomtone/Reaper~/Roomtone/Roomtone%20-%20Number%20selected%20regions%20as%20variations.lua</source>
+        <source file="Roomtone - Panel.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioManagersForAll/main/Roomtone/Reaper~/Roomtone/Roomtone%20-%20Panel.lua</source>
+        <source file="Roomtone - Send all regions to Unity.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioManagersForAll/main/Roomtone/Reaper~/Roomtone/Roomtone%20-%20Send%20all%20regions%20to%20Unity.lua</source>
+        <source file="Roomtone - Send changed regions to Unity.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioManagersForAll/main/Roomtone/Reaper~/Roomtone/Roomtone%20-%20Send%20changed%20regions%20to%20Unity.lua</source>
+        <source file="Roomtone - Send selected regions to Unity.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioManagersForAll/main/Roomtone/Reaper~/Roomtone/Roomtone%20-%20Send%20selected%20regions%20to%20Unity.lua</source>
+        <source file="Roomtone - Set up tracks for game audio.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioManagersForAll/main/Roomtone/Reaper~/Roomtone/Roomtone%20-%20Set%20up%20tracks%20for%20game%20audio.lua</source>
+        <source file="roomtone_core.lua">https://raw.githubusercontent.com/GalAzu/AudioManagersForAll/main/Roomtone/Reaper~/Roomtone/roomtone_core.lua</source>
+      </version>
+    </reapack>
+  </category>
+</index>

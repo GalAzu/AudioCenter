@@ -1,7 +1,7 @@
 {
   "dependencies": {
-    "com.galazulay.sounddesk": {
-      "version": "file:../../SoundDesk",
+    "com.galazulay.roomtone": {
+      "version": "file:../../Roomtone",
       "depth": 0,
       "source": "local",
       "dependencies": {

@@ -1,6 +1,9 @@
-Hello, this repository meant for making tools for Unity, Fmod, Wwise and any other middleware that ill get my hands on, creating audio solutions and making audio easier for programmers and programming easier for sound heads.
-I'll put here all the scripts and if someone want the original game projects contact me and i'll send you the package.
+AudioManagersForAll
+Tools that make audio easier for programmers, and programming easier for sound people.
 
+Roomtone          Game audio for Unity 6, 2D and 3D, with visual editors and a bridge to REAPER. Start here: Roomtone/README.md
+DevProject        The Unity project used to develop Roomtone.
+Unity             Older scripts for Unity audio. Replaced by Roomtone.
+Fmod+Unity        Older scripts for FMOD with Unity.
 
-/// copyrights to Gal Azulay 
-
+Roomtone is free under the MIT licence. Copyright (c) 2026 Gal Azulay.
