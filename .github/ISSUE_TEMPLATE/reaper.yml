@@ -1,0 +1,20 @@
+name: REAPER bridge result
+description: It worked, or it didn't. Both help
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you send, and what arrived in Unity?
+    validations: { required: true }
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: REAPER 7, Unity 6000.6.7f1, macOS 15, Roomtone 0.2.0
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes:
+      label: Messages from REAPER or Unity
+      description: Remove anything private first, such as folder names.
+      render: text

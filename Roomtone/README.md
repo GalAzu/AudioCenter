@@ -16,7 +16,7 @@ Needs Unity 6000.0 or newer.
 
 ## Start
 
-![Setup](Documentation~/images/setup.png)
+![Setup](Documentation~/images/setup-5-try.png)
 
 The setup window opens by itself the first time. You can open it again from **Tools > Roomtone > Setup**.
 
@@ -72,4 +72,4 @@ jump.Play(transform.position);
 
 The programmer makes that one call. Clips, levels, variation, limits and distance stay with the audio person.
 
-[Full manual](Documentation~/Roomtone.md) · [REAPER](Documentation~/Reaper.md) · [Changes](CHANGELOG.md) · [Licence](LICENSE.md)
+[Illustrated guide](Documentation~/Getting-started.md) · [Full manual](Documentation~/Roomtone.md) · [REAPER](Documentation~/Reaper.md) · [Changes](CHANGELOG.md) · [Licence](LICENSE.md)

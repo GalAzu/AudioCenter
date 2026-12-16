@@ -4,6 +4,9 @@
   "displayName": "Roomtone",
   "description": "Game audio for Unity, built for audio people and programmers alike. Sound events, buses, ducking, dynamic music, surfaces, ambience, visual editors and live profiling. 2D and 3D, native Unity audio only, no paid dependencies.",
   "unity": "6000.0",
+  "documentationUrl": "https://github.com/GalAzu/AudioManagersForAll/blob/main/Roomtone/Documentation~/Getting-started.md",
+  "changelogUrl": "https://github.com/GalAzu/AudioManagersForAll/blob/main/Roomtone/CHANGELOG.md",
+  "licensesUrl": "https://github.com/GalAzu/AudioManagersForAll/blob/main/Roomtone/LICENSE.md",
   "keywords": [
     "audio",
     "sound",

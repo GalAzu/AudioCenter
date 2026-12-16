@@ -1,8 +1,11 @@
 # Roomtone manual
 
+New here? Begin with [Get started](Getting-started.md).
+
 - [The pieces](#the-pieces)
 - [Sounds](#sounds)
 - [Music](#music)
+- [REAPER](#reaper)
 - [Mixing](#mixing)
 - [Surfaces, ambience and zones](#surfaces-ambience-and-zones)
 - [Dialogue and captions](#dialogue-and-captions)
@@ -41,6 +44,8 @@ Press **Listen** to hear a sound as the game would play it. Press again for the 
 You can also use a Unity **Audio Random Container** in place of the clip list.
 
 ## Music
+
+![Music](images/music.png)
 
 Set the tempo and beats per bar first. Changes land on the beat or bar only if these are right.
 
@@ -96,6 +101,8 @@ Set **Where it is heard** on each sound:
 Put **Roomtone Listener** on the object that has your Audio Listener. It is optional, and saves Roomtone a scene search. To hear from the character and not the camera, move the Audio Listener to the character.
 
 ## Finding problems
+
+![Live](images/live.png)
 
 - **Live** lists every sound that played or was refused, with the reason: cooldown, too many copies, out of range, no free voice. Start here when you cannot hear something.
 - **Check** looks through the project and the open scene. Its fixes change import settings and can be undone by changing the setting back.

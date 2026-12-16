@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.2.0] - Unreleased
+## [0.2.0] - 2026-12-16
 
 - The package is now called Roomtone.
 - REAPER bridge: send regions as sounds, variations, layered music, intros and exit cues, replace them in place, and go back to the session from Unity. Written from REAPER's documentation and not yet run inside REAPER.
