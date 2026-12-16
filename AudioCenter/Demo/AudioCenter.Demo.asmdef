@@ -1,0 +1,16 @@
+{
+    "name": "AudioCenter.Demo",
+    "rootNamespace": "AudioCenter.Demo",
+    "references": [
+        "AudioCenter",
+        "Unity.InputSystem"
+    ],
+    "autoReferenced": false,
+    "versionDefines": [
+        {
+            "name": "com.unity.inputsystem",
+            "expression": "1.0",
+            "define": "AUDIOCENTER_INPUT_SYSTEM"
+        }
+    ]
+}

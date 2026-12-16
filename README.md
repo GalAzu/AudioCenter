@@ -1,10 +1,10 @@
-# Roomtone
+# Audio Center
 
 **Game audio for Unity 6 that a sound designer can run without waiting for a programmer.** 2D and 3D, with visual editors, layered music, live profiling and a bridge to REAPER. It uses Unity's own audio only: no middleware and nothing to buy. MIT licence.
 
-[Get started](Roomtone/Documentation~/Getting-started.md) · [Manual](Roomtone/Documentation~/Roomtone.md) · [REAPER](Roomtone/Documentation~/Reaper.md) · [Contribute](CONTRIBUTING.md) · [Changes](Roomtone/CHANGELOG.md)
+[Get started](AudioCenter/Documentation~/Getting-started.md) · [Manual](AudioCenter/Documentation~/Manual.md) · [REAPER](AudioCenter/Documentation~/Reaper.md) · [Contribute](CONTRIBUTING.md) · [Changes](AudioCenter/CHANGELOG.md)
 
-![The Library tab, with the variations of a footstep sound](Roomtone/Documentation~/images/library.png)
+![The Library tab, with the variations of a footstep sound](AudioCenter/Documentation~/images/library.png)
 
 ## Install
 
@@ -15,12 +15,12 @@ You need Unity 6000.0 or newer, and [Git](https://git-scm.com) on your computer.
 3. Paste this and press **Install**:
 
 ```
-https://github.com/GalAzu/AudioManagersForAll.git?path=/Roomtone
+https://github.com/GalAzu/AudioCenter.git?path=/AudioCenter
 ```
 
-The setup window opens by itself. It makes your mixer, brings in your audio and can build a playable demo. The [illustrated guide](Roomtone/Documentation~/Getting-started.md) shows each step.
+The setup window opens by itself. It makes your mixer, brings in your audio and can build a playable demo. The [illustrated guide](AudioCenter/Documentation~/Getting-started.md) shows each step.
 
-To stay on one version, add it to the end of the address: `?path=/Roomtone#v0.2.0`
+To stay on one version, add it to the end of the address: `?path=/AudioCenter#v0.3.0`
 
 ## What you can do
 
@@ -36,35 +36,35 @@ To stay on one version, add it to the end of the address: `?path=/Roomtone#v0.2.
 
 ### Music that reacts
 
-![The music editor, with four layers and a curve for each](Roomtone/Documentation~/images/music.png)
+![The music editor, with four layers and a curve for each](AudioCenter/Documentation~/images/music.png)
 
 ### A mixer with ducking
 
-![The Mixer tab while the game runs](Roomtone/Documentation~/images/mixer.png)
+![The Mixer tab while the game runs](AudioCenter/Documentation~/images/mixer.png)
 
 ### Answers when something is silent
 
-![The Live tab, showing which sounds were refused and why](Roomtone/Documentation~/images/live.png)
+![The Live tab, showing which sounds were refused and why](AudioCenter/Documentation~/images/live.png)
 
 ### 2D and 3D demos, built with one click
 
-![The 3D demo](Roomtone/Documentation~/images/demo-3d.png)
+![The 3D demo](AudioCenter/Documentation~/images/demo-3d.png)
 
 ## One line for programmers
 
 ```csharp
-using Roomtone;
+using AudioCenter;
 
 [SerializeField] SoundEvent jump;
 
 jump.Play(transform.position);
 ```
 
-Clips, levels, variation, limits and distance stay with the audio person. Many sounds need no code at all: right-click in the Hierarchy and choose **Roomtone**.
+Clips, levels, variation, limits and distance stay with the audio person. Many sounds need no code at all: right-click in the Hierarchy and choose **Audio Center**.
 
 ## Status
 
-Version 0.2 is an early release. Try it on a copy of your project first.
+Version 0.3 is an early release. Try it on a copy of your project first.
 
 | | |
 |---|---|
@@ -74,7 +74,7 @@ Version 0.2 is an early release. Try it on a copy of your project first.
 | Windows, phones, consoles | Not tested yet |
 | REAPER bridge | The Unity side was tested with a simulated delivery. **The scripts have not been run inside REAPER yet** |
 
-Tried it somewhere new? [Tell us what happened](https://github.com/GalAzu/AudioManagersForAll/issues/new/choose), even if it just worked.
+Tried it somewhere new? [Tell us what happened](https://github.com/GalAzu/AudioCenter/issues/new/choose), even if it just worked.
 
 ## Fork it
 
@@ -84,8 +84,8 @@ You're welcome to fork, change and ship it, in paid games too. Keep the licence 
 
 | Folder | What it is |
 |---|---|
-| `Roomtone` | The package |
+| `AudioCenter` | The package |
 | `DevProject` | The Unity project used to develop it |
-| `Unity`, `Fmod+Unity` | Older example scripts, kept for reference. Roomtone replaces the Unity ones |
+| `Unity`, `Fmod+Unity` | Older example scripts, kept for reference. Audio Center replaces the Unity ones |
 
 [MIT licence](LICENSE). Copyright (c) 2026 Gal Azulay.

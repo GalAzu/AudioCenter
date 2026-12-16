@@ -10,7 +10,7 @@ body:
     id: versions
     attributes:
       label: Versions
-      placeholder: REAPER 7, Unity 6000.6.7f1, macOS 15, Roomtone 0.2.0
+      placeholder: REAPER 7, Unity 6000.6.7f1, macOS 15, Audio Center 0.3.0
     validations: { required: true }
   - type: textarea
     id: log

@@ -1,0 +1,910 @@
+-- Audio Center for REAPER: shared code for every "Audio Center - ..." action.
+-- Plain REAPER is enough. No extensions are used.
+-- @noindex
+
+local R = reaper
+local M = { VERSION = "0.3.0", EXT = "Audio Center" }
+
+-- ---------------------------------------------------------------- small helpers
+
+function M.say(text) R.MB(text, "Audio Center", 0) end
+
+-- A short message beside the mouse that goes away by itself.
+function M.tip(text)
+  local x, y = R.GetMousePosition()
+  R.TrackCtl_SetToolTip(text, x + 12, y + 12, true)
+  local till = R.time_precise() + 2.5
+  local function clear()
+    if R.time_precise() < till then return R.defer(clear) end
+    R.TrackCtl_SetToolTip("", 0, 0, true)
+  end
+  R.defer(clear)
+end
+
+function M.ask(text) return R.MB(text, "Audio Center", 4) == 6 end
+
+local function read_all(path)
+  local f = io.open(path, "rb")
+  if not f then return nil end
+  local s = f:read("*a")
+  f:close()
+  return s
+end
+M.read_all = read_all
+
+local function write_all(path, text)
+  local f, err = io.open(path, "wb")
+  if not f then return false, err end
+  f:write(text)
+  f:close()
+  return true
+end
+M.write_all = write_all
+
+function M.file_size(path)
+  local f = io.open(path, "rb")
+  if not f then return nil end
+  local n = f:seek("end")
+  f:close()
+  return n
+end
+
+local function split(line, sep)
+  local out = {}
+  for part in (line .. sep):gmatch("(.-)" .. sep) do out[#out + 1] = part end
+  return out
+end
+M.split = split
+
+local function json_text(s)
+  s = s:gsub('[%c"\\]', function(c)
+    if c == '"' then return '\\"' elseif c == "\\" then return "\\\\" end
+    return string.format("\\u%04x", c:byte())
+  end)
+  return '"' .. s .. '"'
+end
+
+local function number_text(n)
+  -- A comma locale would break the file, so force a point.
+  return (string.format("%.9f", n):gsub(",", "."))
+end
+
+function M.json(value)
+  local t = type(value)
+  if t == "string" then return json_text(value) end
+  if t == "number" then return math.type(value) == "integer" and tostring(value) or number_text(value) end
+  if t == "boolean" then return tostring(value) end
+  local out = {}
+  if value[1] ~= nil or next(value) == nil then
+    for i = 1, #value do out[i] = M.json(value[i]) end
+    return "[" .. table.concat(out, ",") .. "]"
+  end
+  local keys = {}
+  for k in pairs(value) do keys[#keys + 1] = k end
+  table.sort(keys)
+  for i, k in ipairs(keys) do out[i] = json_text(k) .. ":" .. M.json(value[k]) end
+  return "{" .. table.concat(out, ",") .. "}"
+end
+
+-- 64-bit FNV-1a over 8 bytes at a time. Only has to notice a change, not resist an attack.
+function M.hash(text, h)
+  h = h or 0xcbf29ce484222325
+  local n, i = #text, 1
+  while i + 7 <= n do
+    h = (h ~ (string.unpack("<I8", text, i))) * 0x100000001b3
+    h = h ~ (h >> 29)
+    i = i + 8
+  end
+  while i <= n do
+    h = (h ~ text:byte(i)) * 0x100000001b3
+    i = i + 1
+  end
+  return h ~ (h >> 32)
+end
+
+-- ---------------------------------------------------------------- folders
+
+function M.data_dir()
+  local dir = R.GetResourcePath() .. "/Data/AudioCenter"
+  R.RecursiveCreateDirectory(dir .. "/requests", 0)
+  return dir
+end
+
+function M.unity_projects()
+  local list = {}
+  for line in (read_all(M.data_dir() .. "/unity-projects.txt") or ""):gmatch("[^\r\n]+") do
+    local p = split(line, "\t")
+    if p[1] ~= "" and R.file_exists(p[1] .. "/ProjectSettings/ProjectVersion.txt") then
+      list[#list + 1] = { path = p[1], name = p[2] or p[1]:match("[^/\\]+$") }
+    end
+  end
+  return list
+end
+
+-- ---------------------------------------------------------------- the link to Unity
+
+function M.project()
+  local proj, path = R.EnumProjects(-1)
+  return proj, path or ""
+end
+
+function M.linked(proj)
+  local _, path = R.GetProjExtState(proj, M.EXT, "unity")
+  if path ~= "" and R.file_exists(path .. "/ProjectSettings/ProjectVersion.txt") then return path end
+end
+
+function M.link(proj, path)
+  R.SetProjExtState(proj, M.EXT, "unity", path)
+  R.MarkProjectDirty(proj)
+end
+
+-- Returns the Unity project this session sends to. Asks once and remembers it in the session.
+function M.choose_unity(proj, always_ask)
+  if not always_ask then
+    local path = M.linked(proj)
+    if path then return path end
+  end
+  local list = M.unity_projects()
+  if #list == 0 then
+    M.say("No Unity project is connected yet.\n\nIn Unity, open Tools > Audio Center > Open Audio Center, choose Reaper and press Connect.")
+    return nil
+  end
+  if #list == 1 then
+    if not M.ask("Send this session's sounds to the Unity project \"" .. list[1].name .. "\"?\n\n" .. list[1].path) then return nil end
+    M.link(proj, list[1].path)
+    return list[1].path
+  end
+  local text = {}
+  for i, p in ipairs(list) do text[i] = i .. "   " .. p.name .. "   " .. p.path end
+  M.say("Which Unity project does this session belong to?\nType its number in the next window.\n\n" .. table.concat(text, "\n"))
+  local ok, value = R.GetUserInputs("Audio Center", 1, "Project number", "1")
+  local pick = ok and list[tonumber(value) or 0]
+  if not pick then return nil end
+  M.link(proj, pick.path)
+  return pick.path
+end
+
+-- ---------------------------------------------------------------- names and rules
+
+M.KINDS = { "effects", "ui", "voice", "ambience", "music" }
+
+-- Used until Unity has saved its own levels. mode: off, integrated, momentary, shortterm or peak.
+M.DEFAULT_RULES = {
+  effects  = { mode = "momentary",  target = -16, ceiling = -1, channels = 2 },
+  ui       = { mode = "momentary",  target = -20, ceiling = -1, channels = 2 },
+  voice    = { mode = "integrated", target = -18, ceiling = -1, channels = 1 },
+  ambience = { mode = "integrated", target = -28, ceiling = -1, channels = 2 },
+  music    = { mode = "off",        target = -18, ceiling = -1, channels = 2 },
+}
+
+function M.rules(unity)
+  local rules = {}
+  for k, v in pairs(M.DEFAULT_RULES) do rules[k] = v end
+  for line in (unity and read_all(unity .. "/Library/AudioCenter/rules.tsv") or ""):gmatch("[^\r\n]+") do
+    local p = split(line, "\t")
+    if rules[p[1]] and tonumber(p[3]) then
+      rules[p[1]] = { mode = p[2], target = tonumber(p[3]), ceiling = tonumber(p[4]) or -1, channels = tonumber(p[5]) or 2 }
+    end
+  end
+  return rules
+end
+
+-- The same reading of names that Audio Center uses in Unity.
+function M.kind_of(name)
+  local n = name:lower()
+  local function starts(...) for _, w in ipairs({ ... }) do if n:sub(1, #w) == w then return true end end end
+  local function has(...) for _, w in ipairs({ ... }) do if n:find(w, 1, true) then return true end end end
+  if starts("mus", "bgm") or has("@", "bpm") then return "music" end
+  if starts("ui", "menu") or has("click", "button", "hover") then return "ui" end
+  if starts("vo_", "vo ", "voice", "dialog", "line") then return "voice" end
+  if starts("amb") or has("ambien", "loop") then return "ambience" end
+  return "effects"
+end
+
+-- "step_grass_01" and "step_grass (2)" both become "step_grass".
+function M.base_name(name)
+  local cut = name:gsub("[%s_%-%.]*[%(%[]?%d+[%)%]]?$", "")
+  return cut == "" and name or cut
+end
+
+-- "mus_battle@drums" becomes "mus_battle" and "drums".
+function M.split_layer(name)
+  local base, layer = name:match("^(.-)%s*@%s*(.+)$")
+  if base and base ~= "" then return base, layer end
+  return name, ""
+end
+
+-- ---------------------------------------------------------------- regions and markers
+
+local modern = R.GetRegionOrMarker ~= nil and R.GetRegionOrMarkerInfo_Value ~= nil
+M.modern = modern
+
+-- Returns regions and markers, both in timeline order.
+function M.marks(proj)
+  local regions, markers = {}, {}
+  if modern then
+    for i = 0, R.GetNumRegionsOrMarkers(proj) - 1 do
+      local pm = R.GetRegionOrMarker(proj, i, "")
+      local function value(key) return R.GetRegionOrMarkerInfo_Value(proj, pm, key) end
+      local function text(key) local _, s = R.GetSetRegionOrMarkerInfo_String(proj, pm, key, "", false) return s end
+      local mark = { name = text("P_NAME"), guid = text("GUID"), start = value("D_STARTPOS"),
+        number = math.floor(value("I_NUMBER")), selected = value("B_UISEL") ~= 0 }
+      if value("B_ISREGION") ~= 0 then
+        mark.stop = value("D_ENDPOS")
+        regions[#regions + 1] = mark
+      else markers[#markers + 1] = mark end
+    end
+  else
+    local i = 0
+    while true do
+      local ok, is_region, start, stop, name, number = R.EnumProjectMarkers3(proj, i)
+      if ok == 0 then break end
+      local _, guid = R.GetSetProjectInfo_String(proj, "MARKER_GUID:" .. i, "", false)
+      local mark = { name = name, guid = guid, start = start, number = number, selected = false }
+      if is_region then
+        mark.stop = stop
+        regions[#regions + 1] = mark
+      else markers[#markers + 1] = mark end
+      i = i + 1
+    end
+  end
+  local function by_time(a, b)
+    if a.start ~= b.start then return a.start < b.start end
+    return a.name < b.name
+  end
+  table.sort(regions, by_time)
+  table.sort(markers, by_time)
+  for _, r in ipairs(regions) do
+    r.base, r.layer = M.split_layer(r.name)
+    r.kind = M.kind_of(r.name)
+    r.exits = {}
+    for _, m in ipairs(markers) do
+      if m.start >= r.start - 1e-6 and m.start < r.stop - 1e-6 then
+        local n = m.name:lower()
+        if n == "loop" then r.loop = m.start - r.start
+        elseif n == "exit" then r.exits[#r.exits + 1] = m.start - r.start end
+      end
+    end
+  end
+  return regions, markers
+end
+
+function M.find_region(proj, guid)
+  for _, r in ipairs((M.marks(proj))) do if r.guid == guid then return r end end
+end
+
+function M.rename_region(proj, region, name)
+  if modern then
+    local pm = R.GetRegionOrMarker(proj, -1, region.guid)
+    R.GetSetRegionOrMarkerInfo_String(proj, pm, "P_NAME", name, true)
+  else
+    R.SetProjectMarker2(proj, region.number, true, region.start, region.stop, name)
+  end
+end
+
+function M.select_region(proj, region, on)
+  if modern then
+    R.SetRegionOrMarkerInfo_Value(proj, R.GetRegionOrMarker(proj, -1, region.guid), "B_UISEL", on and 1 or 0)
+  end
+end
+
+-- Returns the new region's GUID.
+function M.add_region(proj, start, stop, name, color)
+  local before = {}
+  for _, r in ipairs((M.marks(proj))) do before[r.guid] = true end
+  R.AddProjectMarker2(proj, true, start, stop, name, -1, color or 0)
+  for _, r in ipairs((M.marks(proj))) do if not before[r.guid] then return r.guid end end
+end
+
+-- What "selected" means: regions picked in the region manager or ruler, else regions inside the
+-- time selection, else the region under the edit cursor.
+function M.selected_regions(proj)
+  local all, out = (M.marks(proj)), {}
+  for _, r in ipairs(all) do if r.selected then out[#out + 1] = r end end
+  if #out > 0 then return out end
+  local a, b = R.GetSet_LoopTimeRange2(proj, false, false, 0, 0, false)
+  if b > a then
+    for _, r in ipairs(all) do if r.start >= a - 1e-6 and r.stop <= b + 1e-6 then out[#out + 1] = r end end
+    if #out > 0 then return out end
+  end
+  local cursor = R.GetCursorPosition()
+  for _, r in ipairs(all) do if cursor >= r.start - 1e-6 and cursor < r.stop then out[#out + 1] = r end end
+  return out
+end
+
+-- Joins { start, stop } spans that touch or overlap.
+function M.group_items(list)
+  table.sort(list, function(a, b) return a.start < b.start end)
+  local groups = {}
+  for _, e in ipairs(list) do
+    local g = groups[#groups]
+    if g and e.start <= g.stop + 1e-4 then g.stop = math.max(g.stop, e.stop)
+    else groups[#groups + 1] = { start = e.start, stop = e.stop } end
+  end
+  return groups
+end
+
+-- ---------------------------------------------------------------- tracks
+
+function M.track_name(track)
+  local _, name = R.GetSetMediaTrackInfo_String(track, "P_NAME", "", false)
+  return name or ""
+end
+
+-- True when the track, or anything inside its folder, has an item in the range.
+local function has_items(proj, track, start, stop)
+  for i = 0, R.CountMediaItems(proj) - 1 do
+    local item = R.GetMediaItem(proj, i)
+    local at = R.GetMediaItemInfo_Value(item, "D_POSITION")
+    if at < stop - 1e-6 and at + R.GetMediaItemInfo_Value(item, "D_LENGTH") > start + 1e-6 then
+      local t = R.GetMediaItemTrack(item)
+      while t do
+        if t == track then return true end
+        t = R.GetParentTrack(t)
+      end
+    end
+  end
+  return false
+end
+
+-- The files one region makes: { name, layer, track }. track is nil for the full mix.
+function M.outputs(proj, region)
+  if region.layer ~= "" then
+    local wanted = region.layer:lower()
+    for i = 0, R.CountTracks(proj) - 1 do
+      local track = R.GetTrack(proj, i)
+      local name = M.track_name(track):lower()
+      if name == wanted or name == "@" .. wanted then return { { name = region.name, layer = region.layer, track = track } } end
+    end
+    local first, second = R.EnumRegionRenderMatrix(proj, region.number, 0), R.EnumRegionRenderMatrix(proj, region.number, 1)
+    if first and not second and first ~= R.GetMasterTrack(proj) then
+      return { { name = region.name, layer = region.layer, track = first } }
+    end
+    return nil, "No track is called \"" .. region.layer .. "\" or \"@" .. region.layer .. "\". Name the track or folder that holds this layer."
+  end
+  if region.kind == "music" then
+    local out = {}
+    for i = 0, R.CountTracks(proj) - 1 do
+      local track = R.GetTrack(proj, i)
+      local layer = M.track_name(track):match("^@%s*(.+)$")
+      if layer and has_items(proj, track, region.start, region.stop) then
+        out[#out + 1] = { name = region.name .. "@" .. layer, layer = layer, track = track }
+      end
+    end
+    if #out > 0 then return out end
+  end
+  return { { name = region.name, layer = "" } }
+end
+
+-- ---------------------------------------------------------------- what changed
+
+-- Lines that change by looking at the project and not by working on the sound.
+local QUIET = {}
+for word in ("SEL LASTSEL TRACKHEIGHT SHOWINMIX FLOATPOS FLOAT DOCKED WNDRECT SHOW IGUID GUID TRACKID FXID EGUID " ..
+  "BUSCOMP LANEHEIGHT HEIGHT LAYOUTS VIS ACT_SEL REC VU PERF POSITION IID YPOS ZOOM"):gmatch("%S+") do QUIET[word] = true end
+
+local function clean_chunk(chunk, skip_items)
+  local out, depth, skip_until = {}, 0, nil
+  for line in chunk:gmatch("[^\r\n]+") do
+    local first = line:match("^%s*(%S+)")
+    if first and first:sub(1, 1) == "<" then
+      depth = depth + 1
+      if skip_items and not skip_until and first == "<ITEM" then skip_until = depth end
+    end
+    if not skip_until and not (first and QUIET[first]) then out[#out + 1] = line end
+    if first == ">" then
+      if skip_until == depth then skip_until = nil end
+      depth = depth - 1
+    end
+  end
+  return table.concat(out, "\n")
+end
+M.clean_chunk = clean_chunk
+
+-- A cache makes one pass over the session cheap. Make a new one for every pass.
+function M.new_cache(proj)
+  local cache = { proj = proj, tracks = {}, items = {}, sizes = {}, list = {} }
+  for i = 0, R.CountMediaItems(proj) - 1 do
+    local item = R.GetMediaItem(proj, i)
+    local at = R.GetMediaItemInfo_Value(item, "D_POSITION")
+    cache.list[i + 1] = { item = item, start = at, stop = at + R.GetMediaItemInfo_Value(item, "D_LENGTH"), track = R.GetMediaItemTrack(item) }
+  end
+  return cache
+end
+
+local function track_hash(cache, track)
+  local h = cache.tracks[track]
+  if h then return h end
+  local _, chunk = R.GetTrackStateChunk(track, "", false)
+  h = M.hash(clean_chunk(chunk, true))
+  cache.tracks[track] = h
+  return h
+end
+
+local function item_hash(cache, item)
+  local h = cache.items[item]
+  if h then return h end
+  local _, chunk = R.GetItemStateChunk(item, "", false)
+  h = M.hash(clean_chunk(chunk, false))
+  for t = 0, R.GetMediaItemNumTakes(item) - 1 do
+    local take = R.GetMediaItemTake(item, t)
+    local source = take and R.GetMediaItemTake_Source(take)
+    local file = source and R.GetMediaSourceFileName(source) or ""
+    if file ~= "" then
+      -- The session only holds the path, so a file edited in place shows up as a new size.
+      if not cache.sizes[file] then cache.sizes[file] = M.file_size(file) or 0 end
+      h = M.hash(tostring(cache.sizes[file]), h)
+    end
+  end
+  cache.items[item] = h
+  return h
+end
+
+-- A short text that stays the same until something this region's sound depends on changes.
+function M.fingerprint(cache, region, rules)
+  local proj, rule = cache.proj, rules[region.kind]
+  local parts = { region.name, string.format("%.6f", region.stop - region.start), rule.mode, tostring(rule.target),
+    tostring(rule.ceiling), tostring(rule.channels), string.format("%.6f", region.loop or -1) }
+  for _, e in ipairs(region.exits) do parts[#parts + 1] = string.format("%.6f", e) end
+  if region.kind == "music" then parts[#parts + 1] = string.format("%.6f", R.TimeMap_GetDividedBpmAtTime(region.start)) end
+  local seen, queue = {}, {}
+  local function add(track)
+    if track and not seen[track] then seen[track] = true queue[#queue + 1] = track end
+  end
+  for _, e in ipairs(cache.list) do
+    if e.start < region.stop - 1e-6 and e.stop > region.start + 1e-6 then
+      parts[#parts + 1] = string.format("%.6f:%x", e.start - region.start, item_hash(cache, e.item))
+      add(e.track)
+    end
+  end
+  local i = 1
+  while queue[i] do
+    local track = queue[i]
+    add(R.GetParentTrack(track))
+    for s = 0, R.GetTrackNumSends(track, 0) - 1 do
+      local to = R.GetTrackSendInfo_Value(track, 0, s, "P_DESTTRACK")
+      if type(to) == "userdata" then add(to) end
+    end
+    parts[#parts + 1] = string.format("%x", track_hash(cache, track))
+    i = i + 1
+  end
+  parts[#parts + 1] = string.format("%x", track_hash(cache, R.GetMasterTrack(proj)))
+  return string.format("%x", M.hash(table.concat(parts, "|")))
+end
+
+-- "new", "changed" or "sent".
+function M.status(proj, unity, region, print)
+  local _, saved = R.GetProjExtState(proj, M.EXT .. "_sent", region.guid)
+  if saved == "" then return "new" end
+  local path, old = saved:match("^(.*)|(%x+)$")
+  if path ~= unity then return "new" end
+  return old == print and "sent" or "changed"
+end
+
+-- ---------------------------------------------------------------- problems worth fixing before sending
+
+function M.problems(proj, region, regions, cache)
+  local out = {}
+  local function add(text) out[#out + 1] = text end
+  if region.name:match("^%s*$") then add("has no name") end
+  if region.name:find('[/\\:*?"<>|]') then add("has a character that file names cannot use") end
+  for _, other in ipairs(regions) do
+    if other ~= region and other.name:lower() == region.name:lower() and region.name ~= "" then
+      add("shares its name with another region") break
+    end
+  end
+  local any = false
+  for _, e in ipairs(cache.list) do
+    if e.start < region.stop - 1e-6 and e.stop > region.start + 1e-6 then
+      any = true
+      if region.kind ~= "music" and e.start >= region.start - 1e-6 and e.stop > region.stop + 0.01 then
+        add(string.format("cuts off the last %.2f s of an item", e.stop - region.stop)) break
+      end
+    end
+  end
+  if not any then add("is empty") end
+  if region.kind == "music" then
+    local beats = R.TimeMap_GetTimeSigAtTime(proj, region.start)
+    local bpm = R.TimeMap_GetDividedBpmAtTime(region.start)
+    local from = region.start + (region.loop or 0)
+    local bars = (region.stop - from) * bpm / 60 / beats
+    if math.abs(bars - math.floor(bars + 0.5)) * beats > 0.05 then
+      add(string.format("loops after %.2f bars, so changes will drift off the beat", bars))
+    end
+  elseif region.loop or #region.exits > 0 then
+    add("has loop or exit markers, which only music uses. Start the name with \"mus_\"")
+  end
+  local _, err = M.outputs(proj, region)
+  if err then add(err) end
+  return out
+end
+
+-- ---------------------------------------------------------------- rendering
+
+local NUMBER_KEYS = { "RENDER_SETTINGS", "RENDER_BOUNDSFLAG", "RENDER_CHANNELS", "RENDER_SRATE", "RENDER_STARTPOS", "RENDER_ENDPOS",
+  "RENDER_TAILFLAG", "RENDER_TAILMS", "RENDER_ADDTOPROJ", "RENDER_DITHER", "RENDER_NORMALIZE", "RENDER_NORMALIZE_TARGET", "RENDER_BRICKWALL" }
+local TEXT_KEYS = { "RENDER_FILE", "RENDER_PATTERN", "RENDER_FORMAT", "RENDER_FORMAT2" }
+local MODES = { integrated = 0, rms = 2, peak = 4, truepeak = 6, momentary = 8, shortterm = 10 }
+
+local function save_render_settings(proj)
+  local saved = { numbers = {}, texts = {}, tracks = {} }
+  for _, k in ipairs(NUMBER_KEYS) do saved.numbers[k] = R.GetSetProjectInfo(proj, k, 0, false) end
+  for _, k in ipairs(TEXT_KEYS) do local _, s = R.GetSetProjectInfo_String(proj, k, "", false) saved.texts[k] = s end
+  for i = 0, R.CountTracks(proj) - 1 do
+    local t = R.GetTrack(proj, i)
+    if R.IsTrackSelected(t) then saved.tracks[#saved.tracks + 1] = t end
+  end
+  return saved
+end
+
+local function select_only(proj, tracks)
+  for i = 0, R.CountTracks(proj) - 1 do R.SetTrackSelected(R.GetTrack(proj, i), false) end
+  for _, t in ipairs(tracks) do if R.ValidatePtr2(proj, t, "MediaTrack*") then R.SetTrackSelected(t, true) end end
+end
+
+local function restore_render_settings(proj, saved)
+  if not R.ValidatePtr(proj, "ReaProject*") then return end
+  for _, k in ipairs(NUMBER_KEYS) do R.GetSetProjectInfo(proj, k, saved.numbers[k], true) end
+  for _, k in ipairs(TEXT_KEYS) do R.GetSetProjectInfo_String(proj, k, saved.texts[k], true) end
+  select_only(proj, saved.tracks)
+end
+
+local function linear(db) return 10 ^ (db / 20) end
+
+local function set_job(proj, job, folder)
+  local function number(k, v) R.GetSetProjectInfo(proj, k, v, true) end
+  local function text(k, v) R.GetSetProjectInfo_String(proj, k, v, true) end
+  number("RENDER_SETTINGS", job.track and 128 or 0)
+  number("RENDER_BOUNDSFLAG", 0)
+  number("RENDER_STARTPOS", job.region.start)
+  number("RENDER_ENDPOS", job.region.stop)
+  number("RENDER_CHANNELS", job.rule.channels)
+  number("RENDER_SRATE", 0)
+  number("RENDER_TAILFLAG", 0)
+  number("RENDER_ADDTOPROJ", 0)
+  number("RENDER_DITHER", 0)
+  -- Layers keep the balance of the mix. Making each one equally loud would undo it.
+  if job.rule.mode == "off" or job.layer ~= "" or not MODES[job.rule.mode] then
+    number("RENDER_NORMALIZE", 0)
+  else
+    number("RENDER_NORMALIZE", 1 | MODES[job.rule.mode] | 64 | 128)
+    number("RENDER_NORMALIZE_TARGET", linear(job.rule.target))
+    number("RENDER_BRICKWALL", linear(job.rule.ceiling))
+  end
+  text("RENDER_FORMAT", "ZXZhdxgAAA==") -- 24-bit WAV
+  text("RENDER_FORMAT2", "")
+  text("RENDER_FILE", folder)
+  text("RENDER_PATTERN", job.stem)
+  select_only(proj, job.track and { job.track } or {})
+  local _, targets = R.GetSetProjectInfo_String(proj, "RENDER_TARGETS", "", false)
+  local found = {}
+  for path in (targets or ""):gmatch("[^;]+") do found[#found + 1] = path end
+  return #found == 1 and found[1] or folder .. "/" .. job.stem .. ".wav"
+end
+
+-- A WAV that is still being written has a size in its header that does not match the file yet.
+function M.wav_ready(path)
+  local f = io.open(path, "rb")
+  if not f then return false end
+  local head = f:read(12) or ""
+  local size = f:seek("end")
+  f:close()
+  if #head < 12 or size <= 44 then return false end
+  local tag = head:sub(1, 4)
+  if tag == "RF64" then return true end
+  if tag ~= "RIFF" then return false end
+  local said = string.unpack("<I4", head, 5) + 8
+  return said == size or said + 1 == size
+end
+
+M.busy = false
+
+-- Renders regions one by one and hands them to Unity. Runs across defer cycles.
+-- options: progress(done, total, name), finished(sent, errors)
+function M.send(proj, rpp, unity, regions, options)
+  options = options or {}
+  local rules, cache, jobs, errors = M.rules(unity), M.new_cache(proj), {}, {}
+  local prints = {}
+  for _, region in ipairs(regions) do
+    local outputs, err = M.outputs(proj, region)
+    if region.name:match("^%s*$") then outputs, err = nil, "A region at " .. R.format_timestr(region.start, "") .. " has no name." end
+    if outputs then
+      prints[region.guid] = M.fingerprint(cache, region, rules)
+      for _, o in ipairs(outputs) do
+        jobs[#jobs + 1] = { region = region, rule = rules[region.kind], name = o.name, layer = o.layer, track = o.track,
+          stem = string.format("%03d", #jobs + 1) }
+      end
+    else errors[#errors + 1] = region.name .. ": " .. err end
+  end
+  local function finish(sent)
+    M.busy = false
+    if options.finished then options.finished(sent, errors) end
+  end
+  if #jobs == 0 then return finish(0) end
+
+  local batch = unity .. "/Library/AudioCenter/Incoming/" .. os.time() .. "-" .. math.random(1000, 9999)
+  R.RecursiveCreateDirectory(batch, 0)
+  local saved, done = save_render_settings(proj), {}
+  local restored = false
+  local function restore()
+    if restored then return end
+    restored = true
+    restore_render_settings(proj, saved)
+    R.UpdateArrange()
+  end
+  M.busy = true
+  M.on_exit = restore
+
+  local function deliver()
+    restore()
+    M.on_exit = nil
+    if #done == 0 then return finish(0) end
+    local items, complete = {}, {}
+    for _, job in ipairs(jobs) do complete[job.region.guid] = (complete[job.region.guid] ~= false) and job.ok == true end
+    for _, job in ipairs(done) do
+      local region = job.region
+      local beats = R.TimeMap_GetTimeSigAtTime(proj, region.start)
+      local _, asset = R.GetProjExtState(proj, M.EXT .. "_asset", region.guid)
+      items[#items + 1] = { region = region.guid, asset = asset, name = region.base, kind = region.kind, file = job.file,
+        layer = job.layer, length = region.stop - region.start + 0.0, bpm = R.TimeMap_GetDividedBpmAtTime(region.start) + 0.0,
+        beats = math.floor(beats), loopAt = (region.loop or -1) + 0.0, exits = region.exits, position = region.start + 0.0 }
+    end
+    -- The note is written last, so Unity never sees a delivery that is still on its way.
+    local ok, err = write_all(batch .. "/note.tmp", M.json({ version = 1, rpp = rpp, items = items }))
+    if ok then ok, err = os.rename(batch .. "/note.tmp", batch .. "/note.json") end
+    if not ok then
+      errors[#errors + 1] = "The note for Unity could not be written: " .. tostring(err)
+      return finish(0)
+    end
+    for guid, whole in pairs(complete) do
+      if whole then R.SetProjExtState(proj, M.EXT .. "_sent", guid, unity .. "|" .. prints[guid]) end
+    end
+    R.MarkProjectDirty(proj)
+    finish(#done)
+  end
+
+  local index = 0
+  local function next_job()
+    index = index + 1
+    local job = jobs[index]
+    if not job then return deliver() end
+    if not R.ValidatePtr(proj, "ReaProject*") then
+      errors[#errors + 1] = "The session was closed."
+      M.on_exit = nil
+      return finish(0)
+    end
+    if options.progress then options.progress(index - 1, #jobs, job.name) end
+    R.SelectProjectInstance(proj)
+    local path = set_job(proj, job, batch)
+    R.Main_OnCommand(42230, 0) -- Render with the most recent settings and close the window.
+    local began, last, steady = R.time_precise(), -1, 0
+    local function wait()
+      local size = M.file_size(path)
+      if size and size == last and M.wav_ready(path) then steady = steady + 1 else steady = 0 end
+      if size and size ~= last then began = R.time_precise() end
+      last = size or -1
+      if steady >= 2 then
+        job.ok, job.file = true, path:match("[^/\\]+$")
+        done[#done + 1] = job
+        return next_job()
+      end
+      if R.time_precise() - began > 10 then
+        errors[#errors + 1] = job.name .. (size and ": the file was never finished." or ": no file was made. Was the render cancelled?")
+        return deliver()
+      end
+      R.defer(wait)
+    end
+    R.defer(wait)
+  end
+  next_job()
+end
+
+R.atexit(function() if M.on_exit then M.on_exit() end end)
+
+-- Everything a Send action does around the rendering. pick: "changed", "selected" or "all".
+function M.send_action(pick, options)
+  options = options or {}
+  if M.busy then return end
+  local proj, rpp = M.project()
+  if rpp == "" then
+    M.say("Save the session first. Unity keeps a link to it, so Edit in Reaper can bring you back.")
+    return
+  end
+  local unity = M.choose_unity(proj)
+  if not unity then return end
+  local regions = (M.marks(proj))
+  if #regions == 0 then
+    M.say("This session has no regions. Put a region around each sound and name it, for example door_open_01.\n\n" ..
+      "\"Audio Center - Create regions from selected items\" does it for you.")
+    return
+  end
+  if R.AnyTrackSolo(proj) and not M.ask("A track is soloed, so only that track will be heard in Unity. Send anyway?") then return end
+  if pick == "selected" then
+    regions = M.selected_regions(proj)
+    if #regions == 0 then M.say("Select regions first, make a time selection around them, or put the cursor inside one.") return end
+  elseif pick == "changed" then
+    local cache, rules, out = M.new_cache(proj), M.rules(unity), {}
+    for _, r in ipairs(regions) do
+      if M.status(proj, unity, r, M.fingerprint(cache, r, rules)) ~= "sent" then out[#out + 1] = r end
+    end
+    regions = out
+    if #regions == 0 then
+      if options.finished then options.finished(0, {}) else M.say("Nothing changed since the last time you sent.") end
+      return
+    end
+  end
+  M.send(proj, rpp, unity, regions, {
+    progress = options.progress,
+    finished = options.finished or function(sent, errors)
+      if #errors > 0 then M.say(sent .. " sent to Unity.\n\n" .. table.concat(errors, "\n"))
+      else M.tip(sent .. " sent to Unity") end
+    end
+  })
+end
+
+-- ---------------------------------------------------------------- requests from Unity
+
+function M.open_session(rpp, guid)
+  if not rpp:lower():match("%.rpp$") or not R.file_exists(rpp) then
+    M.say("This session is not on this computer:\n\n" .. rpp)
+    return
+  end
+  local found
+  local i = 0
+  while true do
+    local proj, path = R.EnumProjects(i)
+    if not proj then break end
+    if path:gsub("\\", "/"):lower() == rpp:gsub("\\", "/"):lower() then found = proj break end
+    i = i + 1
+  end
+  if found then R.SelectProjectInstance(found)
+  else
+    local current, path = M.project()
+    local empty = path == "" and R.CountTracks(current) == 0 and R.IsProjectDirty(current) == 0
+    if not empty then R.Main_OnCommand(40859, 0) end -- New project tab.
+    R.Main_openProject(rpp)
+  end
+  local proj = M.project()
+  local region = guid and guid ~= "" and M.find_region(proj, guid)
+  if not region then return end
+  for _, r in ipairs((M.marks(proj))) do if r.selected then M.select_region(proj, r, false) end end
+  M.select_region(proj, region, true)
+  R.GetSet_LoopTimeRange2(proj, true, false, region.start, region.stop, false)
+  R.SetEditCurPos(region.start, true, false)
+  R.Main_OnCommand(40031, 0) -- Zoom to the time selection.
+  R.UpdateArrange()
+end
+
+local function end_of_work(proj)
+  local last = R.GetProjectLength(proj)
+  for _, r in ipairs((M.marks(proj))) do if r.stop > last then last = r.stop end end
+  return last
+end
+M.end_of_work = end_of_work
+
+function M.add_todo(rows)
+  local proj, path = M.project()
+  local where = path == "" and "the open session" or "\"" .. path:match("[^/\\]+$") .. "\""
+  if not M.ask("Unity needs " .. #rows .. (#rows == 1 and " sound" or " sounds") .. ".\n\nAdd an empty, named region for each one at the end of " .. where .. "?") then return end
+  R.Undo_BeginBlock()
+  local at = math.ceil(end_of_work(proj) + 1)
+  local color = R.ColorToNative(130, 130, 140) | 0x1000000
+  for _, row in ipairs(rows) do
+    local length = row.kind == "music" and 16 or row.kind == "ambience" and 10 or 2
+    local guid = M.add_region(proj, at, at + length, row.name, color)
+    if guid and row.asset ~= "" then R.SetProjExtState(proj, M.EXT .. "_asset", guid, row.asset) end
+    at = at + length + 1
+  end
+  R.Undo_EndBlock("Audio Center: add regions for sounds Unity needs", -1)
+  R.UpdateArrange()
+end
+
+function M.add_track(proj, name, r, g, b, folder)
+  local index = R.CountTracks(proj)
+  R.InsertTrackAtIndex(index, true)
+  local track = R.GetTrack(proj, index)
+  R.GetSetMediaTrackInfo_String(track, "P_NAME", name, true)
+  if r then R.SetMediaTrackInfo_Value(track, "I_CUSTOMCOLOR", R.ColorToNative(r, g, b) | 0x1000000) end
+  if folder then R.SetMediaTrackInfo_Value(track, "I_FOLDERDEPTH", folder) end
+  return track
+end
+
+-- Lays out what was heard during play, in a new tab: one track for each bus, one marker for each sound.
+function M.add_spotting(rows)
+  R.Main_OnCommand(40859, 0)
+  local proj = M.project()
+  R.Undo_BeginBlock()
+  R.PreventUIRefresh(1)
+  local tracks = {}
+  for _, row in ipairs(rows) do
+    R.AddProjectMarker2(proj, false, row.time, 0, row.name, -1, 0)
+    if row.clip ~= "" and R.file_exists(row.clip) then
+      local bus = row.bus ~= "" and row.bus or "Sounds"
+      tracks[bus] = tracks[bus] or M.add_track(proj, bus)
+      local item = R.AddMediaItemToTrack(tracks[bus])
+      local take = R.AddTakeToMediaItem(item)
+      local source = R.PCM_Source_CreateFromFile(row.clip)
+      if source then
+        R.SetMediaItemTake_Source(take, source)
+        local length = R.GetMediaSourceLength(source)
+        R.SetMediaItemInfo_Value(item, "D_POSITION", row.time)
+        R.SetMediaItemInfo_Value(item, "D_LENGTH", length)
+        R.GetSetMediaItemTakeInfo_String(take, "P_NAME", row.name, true)
+      end
+    end
+  end
+  R.PreventUIRefresh(-1)
+  R.Undo_EndBlock("Audio Center: lay out a play session", -1)
+  R.Main_OnCommand(40047, 0) -- Build any missing peaks.
+  R.UpdateArrange()
+end
+
+function M.handle_request(text)
+  local todo, spot = {}, {}
+  for line in text:gmatch("[^\r\n]+") do
+    local p = split(line, "\t")
+    if p[1] == "open" then M.open_session(p[2] or "", p[3])
+    elseif p[1] == "todo" and p[2] then todo[#todo + 1] = { name = p[2], kind = p[3] or "effects", asset = p[4] or "" }
+    elseif p[1] == "spot" and tonumber(p[2]) then spot[#spot + 1] = { time = tonumber(p[2]), name = p[3] or "", bus = p[4] or "", clip = p[5] or "" } end
+  end
+  if #todo > 0 then M.add_todo(todo) end
+  if #spot > 0 then M.add_spotting(spot) end
+end
+
+-- ---------------------------------------------------------------- listening
+
+M.ACTIONS = { "Listen for Unity", "Panel", "Send changed regions to Unity", "Send selected regions to Unity", "Send all regions to Unity",
+  "Create regions from selected items", "Number selected regions as variations", "Make variations of selected items", "Check regions",
+  "Add loop marker at cursor", "Add exit cue at cursor", "Set up tracks for game audio", "Choose Unity project" }
+
+-- Puts the actions in REAPER's action list, once for each version and script folder.
+function M.register(folder)
+  local stamp = M.VERSION .. "|" .. folder
+  if R.GetExtState(M.EXT, "registered") == stamp then return end
+  for i, name in ipairs(M.ACTIONS) do R.AddRemoveReaScript(true, 0, folder .. "Audio Center - " .. name .. ".lua", i == #M.ACTIONS) end
+  R.SetExtState(M.EXT, "registered", stamp, true)
+end
+
+M.STARTUP_MARK = "-- Audio Center: listen for Unity"
+
+-- Offers once to start listening together with REAPER. Adds one line and keeps everything else in the file.
+function M.offer_startup(file)
+  local path = R.GetResourcePath() .. "/Scripts/__startup.lua"
+  local text = read_all(path) or ""
+  if text:find(M.STARTUP_MARK, 1, true) or R.GetExtState(M.EXT, "asked_startup") == "1" then return end
+  R.SetExtState(M.EXT, "asked_startup", "1", true)
+  if not M.ask("Start listening for Unity every time REAPER starts?\n\nThis adds one line to Scripts/__startup.lua.") then return end
+  if text ~= "" and not text:match("\n$") then text = text .. "\n" end
+  write_all(path, text .. string.format("pcall(dofile, %q) %s\n", file, M.STARTUP_MARK))
+end
+
+-- Only the newest listener stays alive, so starting it twice does no harm.
+function M.listen()
+  local mine, dir, last = R.genGuid(""), M.data_dir(), 0
+  R.SetExtState(M.EXT, "listener", mine, false)
+  local function tick()
+    if R.GetExtState(M.EXT, "listener") ~= mine then return end
+    local now = R.time_precise()
+    if now - last >= 0.5 then
+      last = now
+      write_all(dir .. "/listening.txt", tostring(os.time()))
+      R.EnumerateFiles(dir .. "/requests", -1) -- Forget REAPER's cached listing.
+      local name = R.EnumerateFiles(dir .. "/requests", 0)
+      local i = 0
+      while name and not name:match("%.tsv$") do i = i + 1 name = R.EnumerateFiles(dir .. "/requests", i) end
+      if name then
+        local path = dir .. "/requests/" .. name
+        local text = read_all(path)
+        os.remove(path) -- First, so that a request that fails is not tried for ever.
+        if text then
+          local ok, err = pcall(M.handle_request, text)
+          if not ok then R.ShowConsoleMsg("Audio Center: " .. tostring(err) .. "\n") end
+        end
+      end
+    end
+    R.defer(tick)
+  end
+  tick()
+end
+
+return M

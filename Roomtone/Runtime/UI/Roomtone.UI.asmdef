@@ -1,7 +1,0 @@
-{
-  "name": "Roomtone.UI", "rootNamespace": "Roomtone",
-  "references": ["Roomtone", "UnityEngine.UI", "Unity.TextMeshPro"],
-  "autoReferenced": true,
-  "defineConstraints": ["ROOMTONE_UGUI"],
-  "versionDefines": [{ "name": "com.unity.ugui", "expression": "2.0.0", "define": "ROOMTONE_UGUI" }]
-}

@@ -1,1 +1,0 @@
-{ "name": "Roomtone.Editor", "rootNamespace": "Roomtone.Editing", "references": ["Roomtone", "Roomtone.Demo"], "includePlatforms": ["Editor"], "autoReferenced": true }

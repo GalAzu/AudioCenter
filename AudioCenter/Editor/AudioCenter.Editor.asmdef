@@ -1,0 +1,1 @@
+{ "name": "AudioCenter.Editor", "rootNamespace": "AudioCenter.Editing", "references": ["AudioCenter", "AudioCenter.Demo"], "includePlatforms": ["Editor"], "autoReferenced": true }

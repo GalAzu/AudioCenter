@@ -1,7 +1,7 @@
 {
   "dependencies": {
-    "com.galazulay.roomtone": {
-      "version": "file:../../Roomtone",
+    "com.galazulay.audiocenter": {
+      "version": "file:../../AudioCenter",
       "depth": 0,
       "source": "local",
       "dependencies": {
