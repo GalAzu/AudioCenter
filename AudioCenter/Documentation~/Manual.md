@@ -46,6 +46,8 @@ Press **Listen** to hear a sound as the game would play it. Press again for the 
 
 A few files can sound like many. These are in the inspector of every Sound Event. The **× 10** button plays ten in a row, so you hear the range.
 
+![Layers and randomness](images/variation.png)
+
 - **Layers** play together with the main clips, and each picks its own clip. A body, a metal ring and a tail with three clips each give 27 combinations. A layer can have its own level, pitch, delay and chance, and can follow a game value. The number of combinations is shown.
 - **Randomness** sets how far each play moves in volume, pitch, left and right, start point and filter. Start with *Subtle*, *Natural* or *Wild*. *Copy* and *Paste* carry the settings to another sound. Spread decides whether large changes are as likely as small ones, or rare.
 - **Chance** lets a sound stay silent sometimes. **Delay** starts it a little late.
@@ -53,6 +55,8 @@ A few files can sound like many. These are in the inspector of every Sound Event
 - **Burst** plays a sound several times in a row: automatic weapons, a handful of coins, rubble.
 - **Movement** lets volume and pitch wander slowly while a loop plays, so that wind and engines never stand still.
 - **Far away, cut above** makes distant sounds duller, as air does.
+
+![Burst and movement](images/movement.png)
 
 **Sound Switch** is one call that plays different sounds: by a name, such as the weapon in hand, or by a game value, such as low, medium and high speed. Make one with **Create > Audio Center > Sound Switch**, then use it in place of a Sound Event.
 
@@ -68,7 +72,7 @@ Set the tempo and beats per bar first. Changes land on the beat or bar only if t
 - **Intro** plays once, then the layers loop with no gap.
 - **Enter** decides when a new track takes over: at once, on the next beat, on the next bar, at the next exit cue, or at the end of the current track.
 - **Exit cues** are moments, counted in beats, where a track can be left without it sounding cut. Add them on the track, or as `exit` markers in REAPER.
-- **Or Next** lists more tracks that may follow. One is picked at random, so long sessions do not repeat in a fixed order.
+- **Or one of these** lists more tracks that may follow. One is picked at random, so long sessions do not repeat in a fixed order.
 - **Stingers** are short sounds placed on the beat.
 
 Export all layers at the same length and sample rate, ending exactly on a bar. **Check** tells you when they do not match.

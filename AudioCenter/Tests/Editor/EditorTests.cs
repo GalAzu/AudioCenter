@@ -17,6 +17,26 @@ namespace AudioCenter.Tests
         [TestCase("battle_140bpm_drive", 140)] [TestCase("Theme BPM 98", 98)] [TestCase("theme_98", 0)]
         public void TempoIsReadFromNames(string file, int expected) => Assert.AreEqual(expected, ClipImport.TempoIn(file));
 
+        [Test]
+        public void WanderNeverStandsStill([Values(0f, 0.3f, 0.5f, 0.777f)] float offset)
+        {
+            var drift = new SoundDrift { seconds = 4f };
+            float min = 1f, max = 0f;
+            for (int start = 0; start < 20; start++)
+            {
+                float low = 1f, high = 0f;
+                for (int i = 0; i <= 40; i++)
+                {
+                    float v = drift.Evaluate(start * 4f + i * 0.2f, offset);
+                    low = Mathf.Min(low, v); high = Mathf.Max(high, v);
+                }
+                Assert.Greater(high - low, 0.05f, $"stands still around {start * 4} s");
+                min = Mathf.Min(min, low); max = Mathf.Max(max, high);
+            }
+            Assert.Less(min, 0.2f);
+            Assert.Greater(max, 0.8f);
+        }
+
         [Test] public void NumberedFilesBecomeOneSound()
         {
             var groups = ClipImport.Plan(new[] { Clip("hit_02"), Clip("hit_01"), Clip("coin"), null });

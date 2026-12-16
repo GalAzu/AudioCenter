@@ -38,6 +38,10 @@ To stay on one version, add it to the end of the address: `?path=/AudioCenter#v0
 
 ![The Library tab, with the variations of a footstep sound](AudioCenter/Documentation~/images/library.png)
 
+### A few files, many variations
+
+![A crate sound with a wood layer, and the randomness of each play](AudioCenter/Documentation~/images/variation.png)
+
 ### Music that reacts
 
 ![The music editor, with four layers and a curve for each](AudioCenter/Documentation~/images/music.png)

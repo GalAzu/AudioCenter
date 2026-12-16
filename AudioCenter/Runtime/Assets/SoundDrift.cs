@@ -32,8 +32,10 @@ namespace AudioCenter
         {
             float t = time / Mathf.Max(0.02f, seconds);
             if (shape == DriftShape.Wave) return 0.5f + 0.5f * Mathf.Sin((t + offset) * Mathf.PI * 2f);
-            // Perlin noise stays near the middle, so stretch it to use the whole range.
-            return Mathf.Clamp01((Mathf.PerlinNoise(t * 2f, offset * 100f) - 0.5f) * 1.7f + 0.5f);
+            // Crosses the noise at an angle: along a whole number it can stand still for seconds.
+            float noise = Mathf.PerlinNoise(t * 2f, offset * 100f + t * 0.73f);
+            // Noise stays near the middle, so stretch it to use the whole range, with soft ends.
+            return Mathf.SmoothStep(0f, 1f, (noise - 0.5f) * 1.4f + 0.5f);
         }
     }
 }
