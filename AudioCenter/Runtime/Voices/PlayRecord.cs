@@ -11,7 +11,7 @@ namespace AudioCenter
 
     internal sealed class EventState
     {
-        public readonly ClipPicker picker = new ClipPicker();
+        public readonly SoundRoller roller = new SoundRoller();
         public double lastPlay = double.NegativeInfinity;
         public int playing, peak, plays, refused;
         public bool warned;

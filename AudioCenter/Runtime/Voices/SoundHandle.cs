@@ -26,12 +26,8 @@ namespace AudioCenter
 
         /// <param name="fadeSeconds">Leave out to use the sound event's own fade.</param>
         public void Stop(float fadeSeconds = -1f) => Voice?.Stop(fadeSeconds);
-        public void SetVolume(float gain) { var v = Voice; if (v != null) v.UserGain = Mathf.Clamp01(gain); }
-        public void SetPitch(float semitones)
-        {
-            var v = Voice;
-            if (v != null) v.UserPitch = Decibels.SemitonesToPitch(semitones);
-        }
+        public void SetVolume(float gain) => Voice?.SetUserGain(Mathf.Clamp01(gain));
+        public void SetPitch(float semitones) => Voice?.SetUserPitch(Decibels.SemitonesToPitch(semitones));
         public void SetPosition(Vector3 position) => Voice?.MoveTo(position);
         public void Follow(Transform target) => Voice?.FollowTarget(target);
         /// <summary>Sets a parameter for this sound only.</summary>

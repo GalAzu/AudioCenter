@@ -14,7 +14,7 @@ namespace AudioCenter
         {
             foreach (var sound in sounds)
                 if (sound != null)
-                    foreach (var entry in sound.clips)
+                    foreach (var entry in sound.AllClips)
                         if (entry.clip != null && entry.clip.loadState == AudioDataLoadState.Unloaded)
                             entry.clip.LoadAudioData();
         }
@@ -26,7 +26,7 @@ namespace AudioCenter
             {
                 if (sound == null) continue;
                 sound.StopAll(0f);
-                foreach (var entry in sound.clips)
+                foreach (var entry in sound.AllClips)
                     if (entry.clip != null) entry.clip.UnloadAudioData();
             }
         }

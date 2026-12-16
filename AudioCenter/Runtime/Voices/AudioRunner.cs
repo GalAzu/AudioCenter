@@ -20,6 +20,7 @@ namespace AudioCenter
         public readonly List<Voice> Active = new List<Voice>(64);
         public readonly List<BusState> Buses = new List<BusState>(16);
         public readonly Dictionary<SoundEvent, EventState> Events = new Dictionary<SoundEvent, EventState>(128);
+        public readonly Dictionary<SoundSwitch, string> Selected = new Dictionary<SoundSwitch, string>(8);
         public readonly PlayRecord[] Records = new PlayRecord[RecordCapacity];
         public int RecordCount;
         public bool Metering;
@@ -32,6 +33,7 @@ namespace AudioCenter
         readonly List<ActiveState> states = new List<ActiveState>(8);
         readonly float[] meterBuffer = new float[256];
         readonly System.Func<float> roll = Roll;
+        readonly PartPlan[] plan = new PartPlan[SoundRoller.MaxParts];
 
         Transform listener;
         bool requestedPause, pausedNow, anySolo;
@@ -85,6 +87,12 @@ namespace AudioCenter
                     return Refuse(sound, state, PlayResult.OutOfRange);
             }
 
+            // Roll before anything is stolen, so a play that fails its chance costs nothing.
+            bool exact = options.startDspTime > AudioSettings.dspTime;
+            int parts = DropSilentLayers(sound, state.roller.Roll(sound, plan, roll, exact));
+            if (parts == 0)
+                return Refuse(sound, state, sound.clips.Count > 0 || sound.layers.Count == 0 ? PlayResult.NoClip : PlayResult.Probability);
+
             bool stole = false;
             if (sound.maxInstances > 0 && state.playing >= sound.maxInstances)
             {
@@ -108,20 +116,19 @@ namespace AudioCenter
                 stole = true;
             }
 
-            ClipEntry entry = null;
-            if (sound.container == null)
+            Voice voice = null;
+            double start = exact ? options.startDspTime : AudioSettings.dspTime;
+            for (int i = 0; i < parts; i++)
             {
-                int index = state.picker.Next(sound.clips, sound.order, roll);
-                if (index < 0) return Refuse(sound, state, PlayResult.NoClip);
-                entry = sound.clips[index];
+                // Extra layers and repeats never steal. When voices run out they are simply left out.
+                if (i > 0 && PlayingCount() >= Settings.maxVoices) break;
+                var part = TakeVoice();
+                bool later = exact || plan[i].delay > 0f;
+                part.Begin(sound, bus, plan[i], options, ear, later ? start + plan[i].delay : 0.0, voice);
+                voice ??= part;
+                Active.Add(part);
+                if (pausedNow && PausesWithGame(bus)) part.SetPaused(true, true);
             }
-
-            var voice = TakeVoice();
-            float db = Random.Range(sound.volumeDb.x, sound.volumeDb.y) + (entry != null ? entry.volumeDb : 0f);
-            voice.Begin(sound, bus, entry, options, ear, db,
-                Random.Range(sound.pitch.x, sound.pitch.y), Random.Range(sound.delay.x, sound.delay.y));
-            Active.Add(voice);
-            if (pausedNow && PausesWithGame(bus)) voice.SetPaused(true, true);
 
             state.lastPlay = now;
             state.plays++;
@@ -131,6 +138,21 @@ namespace AudioCenter
             Record(sound, voice.Clip, stole ? PlayResult.PlayedAfterSteal : PlayResult.Played);
             if (!string.IsNullOrEmpty(sound.caption)) GameAudio.RaiseCaption(sound, voice);
             return new SoundHandle(voice);
+        }
+
+        /// <summary>A one-shot layer that its game value keeps silent does not need a voice.</summary>
+        int DropSilentLayers(SoundEvent sound, int count)
+        {
+            if (sound.loop) return count;
+            int kept = 0;
+            for (int i = 0; i < count; i++)
+            {
+                var layer = plan[i].layer;
+                if (layer != null && layer.parameter != null &&
+                    layer.blend.Evaluate(layer.parameter.Normalize(GetParameter(layer.parameter))) <= 0.001f) continue;
+                plan[kept++] = plan[i];
+            }
+            return kept;
         }
 
         SoundHandle Refuse(SoundEvent sound, EventState state, PlayResult reason)
@@ -166,7 +188,7 @@ namespace AudioCenter
             Voice best = null;
             foreach (var v in Active)
             {
-                if (!v.InUse || v.Stopping) continue;
+                if (!v.InUse || v.Stopping || v.Lead != null) continue;
                 if (sound != null && v.Sound != sound) continue;
                 if (bus != null && (v.Bus == null || !v.Bus.IsInside(bus))) continue;
                 int p = (int)v.Sound.priority;
@@ -176,7 +198,7 @@ namespace AudioCenter
                 if (p != bestPriority) { if (p > bestPriority) best = v; continue; }
                 bool better = rule switch
                 {
-                    LimitAction.StealQuietest => v.Audibility < best.Audibility,
+                    LimitAction.StealQuietest => v.GroupAudibility < best.GroupAudibility,
                     LimitAction.StealFarthest => v.Distance > best.Distance,
                     _ => v.StartedAt < best.StartedAt
                 };
@@ -205,7 +227,8 @@ namespace AudioCenter
             foreach (var b in Buses) b.voices = 0;
             foreach (var v in Active)
             {
-                if (!v.InUse || v.Stopping) continue;
+                // Layers and repeats belong to one sound, so limits count them once.
+                if (!v.InUse || v.Stopping || v.Lead != null) continue;
                 GetEvent(v.Sound).playing++;
                 var bus = v.Bus;
                 for (int depth = 0; bus != null && depth < 16; depth++, bus = bus.parent) GetBus(bus).voices++;
@@ -228,7 +251,7 @@ namespace AudioCenter
         public int CountPlaying(SoundEvent sound)
         {
             int count = 0;
-            foreach (var v in Active) if (v.InUse && !v.Stopping && v.Sound == sound) count++;
+            foreach (var v in Active) if (v.InUse && !v.Stopping && v.Lead == null && v.Sound == sound) count++;
             return count;
         }
 

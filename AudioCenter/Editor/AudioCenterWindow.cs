@@ -204,7 +204,7 @@ namespace AudioCenter.Editing
         }
 
         internal static IEnumerable<AudioClip> ClipsOf(ScriptableObject asset) =>
-            asset is SoundEvent s ? s.clips.Where(c => c != null && c.clip != null).Select(c => c.clip) :
+            asset is SoundEvent s ? s.AllClips.Where(c => c.clip != null).Select(c => c.clip) :
             asset is MusicTrack t ? t.layers.Where(l => l != null && l.clip != null).Select(l => l.clip) : Enumerable.Empty<AudioClip>();
 
         /// <summary>A button for sounds and music that came from REAPER. Draws nothing for the rest.</summary>

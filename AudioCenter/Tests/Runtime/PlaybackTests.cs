@@ -331,6 +331,148 @@ namespace AudioCenter.Tests
             Assert.That(play, Is.Not.AllocatingGCMemory());
         }
 
+        static SoundLayer Layer(float seconds, float delay = 0f) => new SoundLayer
+        {
+            clips = { new ClipEntry { clip = Tone(seconds) } }, delay = new Vector2(delay, delay)
+        };
+
+        static int VoicesOf(SoundEvent s)
+        {
+            int count = 0;
+            foreach (var v in GameAudio.RunnerOrNull.Active) if (v.InUse && v.Sound == s) count++;
+            return count;
+        }
+
+        [UnityTest] public IEnumerator LayersCountAsOneSoundAndShareTheHandle()
+        {
+            var s = Sound(0.15f);
+            s.fadeOut = 0f;
+            s.maxInstances = 1;
+            s.layers.Add(Layer(2f));
+            var h = s.Play();
+            Assert.AreEqual(2, VoicesOf(s));
+            Assert.AreEqual(1, GameAudio.CountPlaying(s));
+            h.SetVolume(0.5f);
+            foreach (var v in GameAudio.RunnerOrNull.Active) Assert.AreEqual(0.5f, v.UserGain);
+            yield return new WaitForSecondsRealtime(0.5f);
+            Assert.IsTrue(h.IsPlaying, "The main clip ended, but the layer is still heard");
+            Assert.AreEqual(1, GameAudio.CountPlaying(s));
+            h.Stop();
+            yield return null;
+            Assert.IsFalse(h.IsPlaying);
+            Assert.AreEqual(0, VoicesOf(s));
+        }
+
+        [UnityTest] public IEnumerator BurstPlaysEveryRepeatAndThenEnds()
+        {
+            var s = Sound(0.05f);
+            s.repeats = new Vector2Int(4, 4);
+            s.repeatGap = new Vector2(0.15f, 0.15f);
+            var h = s.Play();
+            Assert.AreEqual(4, VoicesOf(s));
+            yield return new WaitForSecondsRealtime(0.33f);
+            Assert.IsTrue(h.IsPlaying);
+            yield return new WaitForSecondsRealtime(0.8f);
+            Assert.IsFalse(h.IsPlaying);
+        }
+
+        [UnityTest] public IEnumerator PausingHoldsTheRestOfABurst()
+        {
+            var s = Sound(0.05f);
+            s.repeats = new Vector2Int(2, 2);
+            s.repeatGap = new Vector2(0.4f, 0.4f);
+            var h = s.Play();
+            yield return new WaitForSecondsRealtime(0.15f);
+            GameAudio.Paused = true;
+            yield return new WaitForSecondsRealtime(0.7f);
+            Assert.IsTrue(h.IsPlaying, "The second shot must wait for the pause to end");
+            foreach (var v in GameAudio.RunnerOrNull.Active) Assert.IsFalse(v.Source.isPlaying);
+            GameAudio.Paused = false;
+            bool heard = false;
+            for (float t = 0; t < 1f && h.IsPlaying; t += Time.unscaledDeltaTime)
+            {
+                foreach (var v in GameAudio.RunnerOrNull.Active) heard |= v.Lead != null && v.Source.timeSamples > 0;
+                yield return null;
+            }
+            Assert.IsTrue(heard);
+            Assert.IsFalse(h.IsPlaying);
+        }
+
+        [UnityTest] public IEnumerator LayerFollowsItsGameValue()
+        {
+            var p = ScriptableObject.CreateInstance<AudioParameter>(); p.smoothing = 0f;
+            var s = Sound(3f);
+            s.loop = true;
+            var layer = Layer(3f);
+            layer.parameter = p;
+            s.layers.Add(layer);
+            var h = s.Play();
+            var part = GameAudio.RunnerOrNull.Active[1];
+            yield return null;
+            Assert.AreEqual(0f, part.Gain, 1e-3f);
+            h.SetParameter(p, 0.5f);
+            yield return null; yield return null;
+            Assert.AreEqual(0.5f, part.Gain, 1e-3f);
+            h.Stop(0f);
+
+            s.loop = false;
+            s.Play();
+            Assert.AreEqual(1, VoicesOf(s), "A silent one-shot layer needs no voice");
+        }
+
+        [Test] public void RandomStartAndCutReachTheSource()
+        {
+            var s = Sound(4f);
+            s.loop = true;
+            s.maxInstances = 0;
+            s.randomStart = 1f;
+            s.lowPassHz = new Vector2(1000f, 1000f);
+            s.pan = new Vector2(-0.5f, -0.5f);
+            int moved = 0;
+            for (int i = 0; i < 5; i++)
+            {
+                var v = Voice(s.Play());
+                if (v.Source.timeSamples > 100) moved++;
+                Assert.AreEqual(1000f, v.Source.GetComponent<AudioLowPassFilter>().cutoffFrequency, 1f);
+                Assert.AreEqual(-0.5f, v.Source.panStereo, 1e-3f);
+            }
+            Assert.GreaterOrEqual(moved, 4);
+        }
+
+        [Test] public void FarSoundsLoseTheirHighs()
+        {
+            var s = Sound(1f);
+            s.space = SpaceMode.World3D;
+            s.farLowPassHz = 2000f;
+            float Cut(float x) => Voice(s.Play(Vector3.right * x)).Source.GetComponent<AudioLowPassFilter>().cutoffFrequency;
+            Assert.Greater(Cut(1f), 21000f);
+            Assert.Less(Cut(s.maxDistance - 0.5f), 2500f);
+        }
+
+        [UnityTest] public IEnumerator LayeredBurstAllocatesNothing()
+        {
+            var s = Sound(0.02f);
+            s.repeats = new Vector2Int(2, 2);
+            s.repeatGap = new Vector2(0.01f, 0.01f);
+            s.randomShape = RandomShape.MostlyMiddle;
+            s.drift.volumeDb = 3f;
+            s.layers.Add(Layer(0.02f));
+            for (int i = 0; i < 12; i++) { s.Play(); yield return new WaitForSecondsRealtime(0.15f); }
+            TestDelegate play = () => s.Play();
+            Assert.That(play, Is.Not.AllocatingGCMemory());
+        }
+
+        [Test] public void SwitchRemembersTheSelectedCase()
+        {
+            var a = Sound(); var b = Sound();
+            var sw = ScriptableObject.CreateInstance<SoundSwitch>();
+            sw.cases.Add(new SoundSwitch.Case { name = "A", sound = a });
+            sw.cases.Add(new SoundSwitch.Case { name = "B", sound = b });
+            Assert.AreSame(a, sw.Play().Sound);
+            sw.Select("B");
+            Assert.AreSame(b, sw.Play().Sound);
+        }
+
         [TestCase(true)] [TestCase(false)]
         public void OnlyWallsBlockSound(bool is3D)
         {

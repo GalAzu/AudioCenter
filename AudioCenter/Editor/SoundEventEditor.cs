@@ -5,7 +5,7 @@ using UnityEngine;
 namespace AudioCenter.Editing
 {
     [CustomEditor(typeof(SoundEvent)), CanEditMultipleObjects]
-    internal sealed class SoundEventEditor : Editor
+    internal sealed partial class SoundEventEditor : Editor
     {
         static readonly string[] SpaceNames = { "Flat", "2D world", "3D world" };
         static readonly string[] SpaceHelp =
@@ -15,7 +15,7 @@ namespace AudioCenter.Editing
             "Placed in the world around the listener. For 3D games."
         };
 
-        SerializedProperty clips, parameters;
+        SerializedProperty clips, parameters, layers;
         bool more;
         int dragHandle;
         float graphScale;
@@ -32,6 +32,7 @@ namespace AudioCenter.Editing
         {
             clips = P("clips");
             parameters = P("parameters");
+            layers = P("layers");
             more = SessionState.GetBool("AudioCenter.More", false);
         }
 
@@ -43,8 +44,11 @@ namespace AudioCenter.Editing
             EditorGUIUtility.labelWidth = 130;
             RoomGUI.MuteWarning();
             PlayBar();
-            if (!serializedObject.isEditingMultipleObjects) Clips();
+            if (!serializedObject.isEditingMultipleObjects) { Clips(); Layers(); }
             Tone();
+            Randomness();
+            Burst();
+            Movement();
             Space();
             Limits();
             Parameters();
@@ -57,10 +61,13 @@ namespace AudioCenter.Editing
             using (new EditorGUILayout.HorizontalScope())
             {
                 GUI.enabled = Sound.HasSound;
-                if (RoomGUI.ColorButton("▶  Listen", RoomGUI.Accent, GUILayout.Height(30), GUILayout.Width(120)))
+                if (RoomGUI.ColorButton("▶  Listen", RoomGUI.Accent, GUILayout.Height(30), GUILayout.Width(104)))
                     foreach (var t in targets) Audition.Play((SoundEvent)t);
                 GUI.enabled = true;
-                if (GUILayout.Button("Stop", GUILayout.Height(30), GUILayout.Width(60))) Audition.Stop();
+                if (targets.Length == 1 && !Sound.loop && Sound.container == null &&
+                    GUILayout.Button(new GUIContent("× 10", "Plays ten in a row, to hear how much they differ"), GUILayout.Height(30), GUILayout.Width(44)))
+                    Audition.PlayMany(Sound, 10);
+                if (GUILayout.Button("Stop", GUILayout.Height(30), GUILayout.Width(50))) Audition.Stop();
                 if (targets.Length == 1) AudioCenterWindow.EditInReaper(Sound, Audition.LastClip, 30);
                 GUILayout.Label(Sound.HasSound
                     ? string.IsNullOrEmpty(Audition.LastNote) ? "Click again to hear the next variation." : Audition.LastNote
@@ -77,36 +84,44 @@ namespace AudioCenter.Editing
                 var order = P("order");
                 bool weighted = order.enumValueIndex != (int)PlayOrder.Sequence;
                 float total = Sound.clips.Where(c => c != null && c.clip != null).Sum(c => Mathf.Max(0f, c.weight));
-                for (int i = 0; i < clips.arraySize; i++) if (!ClipRow(i, weighted, total)) break;
+                for (int i = 0; i < clips.arraySize; i++) if (!ClipRow(clips, i, weighted, total)) break;
 
-                var drop = GUILayoutUtility.GetRect(0, clips.arraySize == 0 ? 64 : 30, GUILayout.ExpandWidth(true));
-                EditorGUI.DrawRect(drop, RoomGUI.Well);
-                RoomGUI.Outline(drop, RoomGUI.Line);
-                GUI.Label(drop, "Drop audio files here", RoomGUI.Centered);
-                var added = RoomGUI.DropArea(drop);
-                if (added != null) foreach (var clip in added) Add(clip);
-                GUILayout.Space(4);
+                Drop(clips, clips.arraySize == 0 ? 64 : 30);
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     if (clips.arraySize > 1) Field("order", "Play order");
                     else GUILayout.FlexibleSpace();
-                    if (GUILayout.Button("Add empty", GUILayout.Width(80))) Add(null);
+                    if (GUILayout.Button("Add empty", GUILayout.Width(80))) Add(clips, null);
                 }
+                if (order.enumValueIndex == (int)PlayOrder.RandomNoRepeat && clips.arraySize > 2)
+                    EditorGUILayout.IntSlider(P("avoidLast"), 1, Mathf.Min(16, clips.arraySize - 1),
+                        new GUIContent("Do not repeat last", P("avoidLast").tooltip));
             }
         }
 
-        void Add(AudioClip clip)
+        static void Drop(SerializedProperty list, float height)
         {
-            int i = clips.arraySize++;
-            var p = clips.GetArrayElementAtIndex(i);
+            var drop = GUILayoutUtility.GetRect(0, height, GUILayout.ExpandWidth(true));
+            EditorGUI.DrawRect(drop, RoomGUI.Well);
+            RoomGUI.Outline(drop, RoomGUI.Line);
+            GUI.Label(drop, "Drop audio files here", RoomGUI.Centered);
+            var added = RoomGUI.DropArea(drop);
+            if (added != null) foreach (var clip in added) Add(list, clip);
+            GUILayout.Space(4);
+        }
+
+        static void Add(SerializedProperty list, AudioClip clip)
+        {
+            int i = list.arraySize++;
+            var p = list.GetArrayElementAtIndex(i);
             p.FindPropertyRelative("clip").objectReferenceValue = clip;
             p.FindPropertyRelative("weight").floatValue = 1f;
             p.FindPropertyRelative("volumeDb").floatValue = 0f;
         }
 
-        bool ClipRow(int i, bool weighted, float total)
+        static bool ClipRow(SerializedProperty list, int i, bool weighted, float total)
         {
-            var p = clips.GetArrayElementAtIndex(i);
+            var p = list.GetArrayElementAtIndex(i);
             var clipProperty = p.FindPropertyRelative("clip");
             var weight = p.FindPropertyRelative("weight");
             var clip = clipProperty.objectReferenceValue as AudioClip;
@@ -136,7 +151,7 @@ namespace AudioCenter.Editing
                 }
                 if (GUILayout.Button(new GUIContent("×", "Remove"), GUILayout.Width(22), GUILayout.Height(40)))
                 {
-                    clips.DeleteArrayElementAtIndex(i);
+                    list.DeleteArrayElementAtIndex(i);
                     return false;
                 }
             }
@@ -176,6 +191,7 @@ namespace AudioCenter.Editing
                 Field("minDistance", "Full level within");
                 Field("maxDistance", "Silent beyond");
                 Field("occlusion", "Muffled by walls");
+                Field("farLowPassHz", "Far away, cut above");
                 if (space.enumValueIndex == (int)SpaceMode.World3D)
                 {
                     Field("spread");
@@ -275,6 +291,7 @@ namespace AudioCenter.Editing
                         if (GUILayout.Button("×", GUILayout.Width(22))) { parameters.DeleteArrayElementAtIndex(i); break; }
                     }
                 }
+                PreviewValues();
                 if (GUILayout.Button("Add reaction", GUILayout.Width(110)))
                 {
                     int i = parameters.arraySize++;
@@ -298,12 +315,10 @@ namespace AudioCenter.Editing
             using (RoomGUI.CardScope(null))
             {
                 EditorGUI.BeginChangeCheck();
-                more = EditorGUILayout.Foldout(more, "Extras: captions, chance, delay, slow motion, container", true);
+                more = EditorGUILayout.Foldout(more, "Extras: captions, slow motion, container", true);
                 if (EditorGUI.EndChangeCheck()) SessionState.SetBool("AudioCenter.More", more);
                 if (!more) return;
                 Field("caption");
-                Field("probability", "Chance to play");
-                RoomGUI.Range(P("delay"), "Delay", 0f, 5f, "s");
                 Field("followTimeScale", "Follow slow motion");
                 Field("skipOutOfRange", "Skip when too far");
                 Field("container", "Random Container");

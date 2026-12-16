@@ -268,12 +268,12 @@ namespace AudioCenter
             if (!IsPlaying) return;
 
             // Queue the next track just before this one ends, so there is no gap.
-            if (!current.track.loop && current.track.next != null)
+            if (!current.track.loop)
             {
                 double end = current.TimeOf(current.introBeats + current.bodyBeats, speed);
-                if (now >= end - 0.25)
+                var next = now >= end - 0.25 ? current.track.PickNext() : null;
+                if (next != null)
                 {
-                    var next = current.track.next;
                     previous = current;
                     current = StartDeck(next, Math.Max(now, end), 0f);
                     previous.hasEnd = true;

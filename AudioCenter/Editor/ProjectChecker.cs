@@ -94,6 +94,14 @@ namespace AudioCenter.Editing
             if (s.container == null && s.clips.Count > 0 && s.clips.All(c => c.weight <= 0f) && s.order != PlayOrder.Sequence)
                 add(MessageType.Warning, s, $"{s.name}: every weight is 0", "Give at least one clip a weight above 0.", "Set to 1",
                     () => Change(s, () => s.clips.ForEach(c => c.weight = 1f)));
+            foreach (var layer in s.layers)
+                if (!layer.muted && !layer.clips.Any(c => c != null && c.clip != null))
+                    add(MessageType.Warning, s, $"{s.name}: layer '{layer.name}' has no clips", "It adds nothing to the sound.", "Remove empty layers",
+                        () => Change(s, () => s.layers.RemoveAll(l => !l.clips.Any(c => c != null && c.clip != null))));
+            int most = s.loop ? s.layers.Count + 1 : s.repeats.y * (s.layers.Count(l => l.timing == LayerTiming.EveryRepeat) + 1) +
+                                                     s.layers.Count(l => l.timing != LayerTiming.EveryRepeat);
+            if (most > SoundRoller.MaxParts)
+                add(MessageType.Warning, s, $"{s.name} asks for {most} clips at once", $"One play can use {SoundRoller.MaxParts}. The last repeats or layers are left out.");
             if (s.bus == null && settings != null && settings.defaultBus == null)
                 add(MessageType.Warning, s, $"{s.name} has no bus", "Choose one, so players can control its volume.");
             if (s.parameters.Any(p => p.parameter == null))
@@ -151,7 +159,7 @@ namespace AudioCenter.Editing
 
         public static HashSet<AudioClip> ClipsInUse(List<SoundEvent> sounds, List<MusicTrack> tracks)
         {
-            var used = new HashSet<AudioClip>(sounds.SelectMany(s => s.clips).Where(c => c != null && c.clip != null).Select(c => c.clip));
+            var used = new HashSet<AudioClip>(sounds.SelectMany(s => s.AllClips).Where(c => c.clip != null).Select(c => c.clip));
             foreach (var t in tracks)
             {
                 if (t.intro != null) used.Add(t.intro);
@@ -162,8 +170,8 @@ namespace AudioCenter.Editing
 
         static void Clips(List<SoundEvent> sounds, List<MusicTrack> tracks, Report add)
         {
-            var placed = new HashSet<AudioClip>(sounds.Where(s => s.space != SpaceMode.Flat).SelectMany(s => s.clips)
-                .Where(c => c != null && c.clip != null).Select(c => c.clip));
+            var placed = new HashSet<AudioClip>(sounds.Where(s => s.space != SpaceMode.Flat).SelectMany(s => s.AllClips)
+                .Where(c => c.clip != null).Select(c => c.clip));
             foreach (var clip in ClipsInUse(sounds, tracks).OrderBy(c => c.name))
             {
                 var importer = AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(clip)) as AudioImporter;

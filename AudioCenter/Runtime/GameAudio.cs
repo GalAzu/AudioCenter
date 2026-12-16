@@ -143,6 +143,11 @@ namespace AudioCenter
             if (parameter != null && Runner != null) runner.SetParameter(parameter, value);
         }
 
+        internal static string GetSelected(SoundSwitch from) =>
+            runner != null && runner.Selected.TryGetValue(from, out string name) ? name : null;
+
+        internal static void SetSelected(SoundSwitch from, string name) { if (Runner != null) runner.Selected[from] = name; }
+
         internal static void OcclusionSettings(out float db, out float hz)
         {
             db = runner.Settings.occludedDb;

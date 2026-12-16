@@ -28,6 +28,8 @@ namespace AudioCenter
         public List<float> exits = new List<float>();
         [Tooltip("Plays when a track that does not loop ends.")]
         public MusicTrack next;
+        [Tooltip("More tracks that may follow. One is picked at random each time, so long sessions do not repeat in a fixed order.")]
+        public List<MusicTrack> orNext = new List<MusicTrack>();
         public AudioBus bus;
         [Range(-40f, 0f)] public float volumeDb = -3f;
 
@@ -38,6 +40,18 @@ namespace AudioCenter
         [Min(0f)] public float layerFade = 0.8f;
         [Tooltip("Optional. Drives intensity from a game value instead of GameAudio.Music.Intensity.")]
         public AudioParameter intensityParameter;
+
+        /// <summary>One of the tracks that may follow, or null.</summary>
+        internal MusicTrack PickNext()
+        {
+            int count = next != null ? 1 : 0;
+            foreach (var t in orNext) if (t != null) count++;
+            if (count == 0) return null;
+            int pick = UnityEngine.Random.Range(0, count);
+            if (next != null && pick-- == 0) return next;
+            foreach (var t in orNext) if (t != null && pick-- == 0) return t;
+            return null;
+        }
 
         public double SecondsPerBeat => 60.0 / Mathf.Max(1f, bpm);
 

@@ -117,6 +117,41 @@ namespace AudioCenter.Editing
             EditorGUI.EndProperty();
         }
 
+        public static void Range(SerializedProperty vector, string label, int low, int high)
+        {
+            var rect = EditorGUILayout.GetControlRect();
+            var content = EditorGUI.BeginProperty(rect, new GUIContent(label, vector.tooltip), vector);
+            rect = EditorGUI.PrefixLabel(rect, content);
+            var value = vector.vector2IntValue;
+            EditorGUI.BeginChangeCheck();
+            value.x = EditorGUI.IntField(new Rect(rect.x, rect.y, 46, rect.height), value.x);
+            GUI.Label(new Rect(rect.x + 50, rect.y, 18, rect.height), "to");
+            value.y = EditorGUI.IntField(new Rect(rect.x + 70, rect.y, 46, rect.height), value.y);
+            if (EditorGUI.EndChangeCheck())
+            {
+                value.x = Mathf.Clamp(value.x, low, high);
+                value.y = Mathf.Clamp(value.y, value.x, high);
+                vector.vector2IntValue = value;
+            }
+            EditorGUI.EndProperty();
+        }
+
+        /// <summary>A card that folds away. The summary says what is set inside while it is closed.</summary>
+        public static bool Fold(string key, string title, string summary)
+        {
+            key = "AudioCenter.Fold." + key;
+            bool open = SessionState.GetBool(key, false);
+            var rect = EditorGUILayout.GetControlRect(false, 20);
+            bool now = EditorGUI.Foldout(rect, open, title, true, FoldTitle);
+            float w = FoldTitle.CalcSize(new GUIContent(title)).x + 8;
+            if (rect.width > w + 40) GUI.Label(new Rect(rect.x + w, rect.y, rect.width - w, rect.height), summary, RightNote);
+            if (now != open) SessionState.SetBool(key, now);
+            return now;
+        }
+
+        static GUIStyle foldTitle;
+        static GUIStyle FoldTitle => foldTitle ??= new GUIStyle(EditorStyles.foldout) { fontSize = 13, fontStyle = FontStyle.Bold };
+
         public static void Outline(Rect r, Color c)
         {
             EditorGUI.DrawRect(new Rect(r.x, r.y, r.width, 1), c);

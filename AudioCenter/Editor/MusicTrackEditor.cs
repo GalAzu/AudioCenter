@@ -35,7 +35,11 @@ namespace AudioCenter.Editing
                 Field("crossfade", "Crossfade (s)");
                 Field("layerFade", "Layer fade (s)");
                 Field("loop");
-                if (!P("loop").boolValue) Field("next", "Then play");
+                if (!P("loop").boolValue)
+                {
+                    Field("next", "Then play");
+                    Field("orNext", "Or one of these");
+                }
             }
             using (RoomGUI.CardScope("Exit cues", "Good moments to leave this track. A track that enters on Next Cue waits for one of these. Markers named \"exit\" in Reaper arrive here."))
             {

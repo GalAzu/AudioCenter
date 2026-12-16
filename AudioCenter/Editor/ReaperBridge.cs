@@ -254,14 +254,14 @@ namespace AudioCenter.Editing
             var placed = Place(item.file, item, rpp, "");
             var sounds = RoomAssets.All<SoundEvent>();
             string family = ClipImport.BaseName(item.name);
-            var users = sounds.Where(s => s.clips.Any(c => c != null && c.clip == placed.clip)).ToList();
+            var users = sounds.Where(s => s.AllClips.Any(c => c.clip == placed.clip)).ToList();
             var sound = users.FirstOrDefault();
             string what = "Updated";
             // A clip that was taken out of its sound on purpose stays out.
             if (placed.isNew && sound == null)
             {
                 sound = ByGuid<SoundEvent>(item.asset)
-                    ?? sounds.FirstOrDefault(s => s.clips.Any(c => c != null && Same(ReaperOrigin.Of(c.clip), rpp, family)))
+                    ?? sounds.FirstOrDefault(s => s.AllClips.Any(c => Same(ReaperOrigin.Of(c.clip), rpp, family)))
                     ?? sounds.FirstOrDefault(s => string.Equals(s.name, Nice(family), StringComparison.OrdinalIgnoreCase));
                 if (sound == null)
                 {
@@ -272,11 +272,14 @@ namespace AudioCenter.Editing
                 else
                 {
                     Undo.RecordObject(sound, "Add clip from REAPER");
+                    // A sound can hold this family in one of its layers. New variations join it there.
+                    var home = sound.layers.Where(l => l != null).Select(l => l.clips)
+                        .FirstOrDefault(list => list.Any(c => c != null && Same(ReaperOrigin.Of(c.clip), rpp, family))) ?? sound.clips;
                     // A hand-made export with the same name is the same variation.
-                    var old = sound.clips.FirstOrDefault(c => c != null && (c.clip == null ||
+                    var old = home.FirstOrDefault(c => c != null && (c.clip == null ||
                         ReaperOrigin.Of(c.clip) == null && string.Equals(c.clip.name, item.name, StringComparison.OrdinalIgnoreCase)));
-                    what = sound.clips.Count == 0 ? "Filled in" : old == null ? "New variation" : old.clip == null ? "Filled in" : "Replaced the old file";
-                    if (old != null) old.clip = placed.clip; else sound.clips.Add(new ClipEntry { clip = placed.clip });
+                    what = home.Count == 0 ? "Filled in" : old == null ? "New variation" : old.clip == null ? "Filled in" : "Replaced the old file";
+                    if (old != null) old.clip = placed.clip; else home.Add(new ClipEntry { clip = placed.clip });
                     EditorUtility.SetDirty(sound);
                 }
             }
