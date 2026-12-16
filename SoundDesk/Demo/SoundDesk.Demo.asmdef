@@ -1,0 +1,16 @@
+{
+    "name": "SoundDesk.Demo",
+    "rootNamespace": "SoundDesk.Demo",
+    "references": [
+        "SoundDesk",
+        "Unity.InputSystem"
+    ],
+    "autoReferenced": false,
+    "versionDefines": [
+        {
+            "name": "com.unity.inputsystem",
+            "expression": "1.0",
+            "define": "SOUNDDESK_INPUT_SYSTEM"
+        }
+    ]
+}

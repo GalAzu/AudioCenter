@@ -1,0 +1,14 @@
+[Ll]ibrary/
+[Tt]emp/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Oo]bj/
+[Bb]uild*/
+*.csproj
+*.sln
+*.slnx
+.DS_Store
+DevProject/TestResults*
+
+# The setup window and the demo buttons recreate everything here.
+DevProject/Assets/*
