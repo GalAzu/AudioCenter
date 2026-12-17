@@ -135,6 +135,7 @@ end
 
 function M.link(proj, path)
   R.SetProjExtState(proj, M.EXT, "unity", path)
+  M.tell_panel()
   R.MarkProjectDirty(proj)
 end
 
@@ -388,15 +389,33 @@ end
 -- Lines that change by looking at the project and not by working on the sound.
 local QUIET = {}
 for word in ("SEL LASTSEL TRACKHEIGHT SHOWINMIX FLOATPOS FLOAT DOCKED WNDRECT SHOW IGUID GUID TRACKID FXID EGUID " ..
-  "BUSCOMP LANEHEIGHT HEIGHT LAYOUTS VIS ACT_SEL REC VU PERF POSITION IID YPOS ZOOM"):gmatch("%S+") do QUIET[word] = true end
+  "BUSCOMP LANEHEIGHT HEIGHT LAYOUTS VIS ACT_SEL REC LANEREC VU PERF POSITION IID YPOS ZOOM PEAKCOL COLOR INQ WAK"):gmatch("%S+") do QUIET[word] = true end
+
+-- A plug-in's state ends with the name of its preset, which REAPER fills in by itself when a session is opened.
+local function is_preset_name(line)
+  local bits, bytes = 0, {}
+  local n = 0
+  for c in line:gmatch("[%w+/]") do
+    local b = c:byte()
+    local v = b >= 97 and b - 71 or b >= 65 and b - 65 or b >= 48 and b + 4 or b == 43 and 62 or 63
+    bits, n = bits << 6 | v, n + 6
+    if n >= 8 then n = n - 8 bytes[#bytes + 1] = string.char(bits >> n) bits = bits & ((1 << n) - 1) end
+  end
+  return table.concat(bytes):match("^\0[^\0]*\0....$") ~= nil
+end
 
 local function clean_chunk(chunk, skip_items)
-  local out, depth, skip_until = {}, 0, nil
+  local out, depth, skip_until, plugin = {}, 0, nil, nil
   for line in chunk:gmatch("[^\r\n]+") do
     local first = line:match("^%s*(%S+)")
     if first and first:sub(1, 1) == "<" then
       depth = depth + 1
       if skip_items and not skip_until and first == "<ITEM" then skip_until = depth end
+      if first == "<VST" or first == "<AU" or first == "<CLAP" then plugin = depth end
+    end
+    if first == ">" and plugin == depth then
+      plugin = nil
+      if not skip_until and is_preset_name(out[#out]) then out[#out] = nil end
     end
     if not skip_until and not (first and QUIET[first]) then out[#out + 1] = line end
     if first == ">" then
@@ -613,6 +632,30 @@ function M.wav_ready(path)
   return said == size or said + 1 == size
 end
 
+-- True when every sample in a WAV is zero.
+local function is_silent(path)
+  local f = io.open(path, "rb")
+  if not f then return false end
+  f:seek("set", 12)
+  while true do
+    local head = f:read(8)
+    if not head or #head < 8 then f:close() return false end
+    local id, size = string.unpack("<c4I4", head)
+    if id == "data" then break end
+    f:seek("cur", size + size % 2)
+  end
+  local block = f:read(1 << 20)
+  while block do
+    if block:find("[^\0]") then f:close() return false end
+    block = f:read(1 << 20)
+  end
+  f:close()
+  return true
+end
+
+-- What was sent is not an edit, so REAPER does not count it as a change. This tells an open panel to look again.
+function M.tell_panel() R.SetExtState(M.EXT, "news", tostring(R.time_precise()), false) end
+
 M.busy = false
 
 -- Renders regions one by one and hands them to Unity. Runs across defer cycles.
@@ -654,7 +697,26 @@ function M.send(proj, rpp, unity, regions, options)
   local function deliver()
     restore()
     M.on_exit = nil
-    if #done == 0 then return finish(0) end
+    -- One silent layer can be meant. A region with no sound at all is a mistake, and must not replace good audio in Unity.
+    local heard, kept = {}, {}
+    for _, job in ipairs(done) do if not job.silent then heard[job.region.guid] = true end end
+    for _, job in ipairs(done) do
+      local guid = job.region.guid
+      if heard[guid] then kept[#kept + 1] = job
+      else
+        if heard[guid] == nil then
+          heard[guid] = false
+          errors[#errors + 1] = job.region.name .. " was not sent, because it is silent. Look for a muted track or missing media."
+        end
+        job.ok = false
+        os.remove(batch .. "/" .. job.file)
+      end
+    end
+    done = kept
+    if #done == 0 then
+      os.remove(batch)
+      return finish(0)
+    end
     local items, complete = {}, {}
     for _, job in ipairs(jobs) do complete[job.region.guid] = (complete[job.region.guid] ~= false) and job.ok == true end
     for _, job in ipairs(done) do
@@ -676,6 +738,7 @@ function M.send(proj, rpp, unity, regions, options)
       if whole then R.SetProjExtState(proj, M.EXT .. "_sent", guid, unity .. "|" .. prints[guid]) end
     end
     R.MarkProjectDirty(proj)
+    M.tell_panel()
     finish(#done)
   end
 
@@ -692,6 +755,8 @@ function M.send(proj, rpp, unity, regions, options)
     if options.progress then options.progress(index - 1, #jobs, job.name) end
     R.SelectProjectInstance(proj)
     local path = set_job(proj, job, batch)
+    -- REAPER takes media offline while another app is in front, and offline media renders as silence.
+    R.Main_OnCommand(40101, 0) -- Set all media online.
     R.Main_OnCommand(42230, 0) -- Render with the most recent settings and close the window.
     local began, last, steady = R.time_precise(), -1, 0
     local function wait()
@@ -700,7 +765,7 @@ function M.send(proj, rpp, unity, regions, options)
       if size and size ~= last then began = R.time_precise() end
       last = size or -1
       if steady >= 2 then
-        job.ok, job.file = true, path:match("[^/\\]+$")
+        job.ok, job.file, job.silent = true, path:match("[^/\\]+$"), is_silent(path)
         done[#done + 1] = job
         return next_job()
       end
@@ -723,7 +788,7 @@ function M.send_action(pick, options)
   if M.busy then return end
   local proj, rpp = M.project()
   if rpp == "" then
-    M.say("Save the session first. Unity keeps a link to it, so Edit in Reaper can bring you back.")
+    M.say("Save the session first. Unity keeps a link to it, so Edit in REAPER can bring you back.")
     return
   end
   local unity = M.choose_unity(proj)
@@ -870,9 +935,8 @@ end
 -- ---------------------------------------------------------------- listening
 
 M.ACTIONS = { "Listen for Unity", "Panel", "Send changed regions to Unity", "Send selected regions to Unity", "Send all regions to Unity",
-  "Create regions from selected items", "Number selected regions as variations", "Make variations of selected items", "Check regions",
-  "Humanize selected items", "Split recording into sounds", "Trim silence of selected items", "Make seamless loop", "Match loudness of selected items",
-  "Space items evenly", "Rename regions", "Add loop marker at cursor", "Add exit cue at cursor", "Set up tracks for game audio", "Choose Unity project" }
+  "Create regions from selected items", "Number selected regions as variations", "Rename regions", "Check regions",
+  "Add loop marker at cursor", "Add exit cue at cursor", "Set up tracks for game audio", "Choose Unity project" }
 
 -- Puts the actions in REAPER's action list, once for each version and script folder.
 function M.register(folder)
@@ -880,12 +944,6 @@ function M.register(folder)
   if R.GetExtState(M.EXT, "registered") == stamp then return end
   for i, name in ipairs(M.ACTIONS) do R.AddRemoveReaScript(true, 0, folder .. "Audio Center - " .. name .. ".lua", i == #M.ACTIONS) end
   R.SetExtState(M.EXT, "registered", stamp, true)
-end
-
--- A window needs to run on its own, because a script can only have one.
-function M.launch(folder, name)
-  local id = R.AddRemoveReaScript(true, 0, folder .. "Audio Center - " .. name .. ".lua", true)
-  if id ~= 0 then R.Main_OnCommand(id, 0) end
 end
 
 M.STARTUP_MARK = "-- Audio Center: listen for Unity"

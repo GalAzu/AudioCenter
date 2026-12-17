@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.4.0] - 2026-12-16
+## [0.4.0] - 2026-12-17
 
 Unity:
 
@@ -11,14 +11,20 @@ Unity:
 - Sound Switch picks between sounds by name. Random Ambience takes several sounds and has limits and an area.
 - Game values can fall at another speed than they rise.
 
-REAPER. These scripts have still not been run inside REAPER itself:
+REAPER. Every action has now been run in REAPER 7.86 on a Mac, with real deliveries to Unity:
 
-- Humanize window: random changes that never add up, numbered variations and scattered copies.
-- Split recordings into sounds, trim silence, match loudness, space items, make seamless loops, rename regions.
 - Tracks named `@swing` or `@tail` become layers of a sound, as they already did for music.
+- Rename regions: find and replace, and add text. Numbers and layers stay in place.
+- The panel has a Check button, and its tools work on the rows you picked.
+- A region with no sound in it is not sent, so it can't replace good audio in Unity.
+- The bridge only holds what gets sound into Unity. Make variations of selected items was removed, and connecting again removes it from REAPER too.
+- A step-by-step guide from an empty session to sounds in Unity.
 
 Fixed:
 
+- Sounds were sent silent when another app was in front of REAPER, for example after switching to Unity during a send.
+- Every region showed as changed after a session was closed and opened again.
+- Set up tracks no longer adds an empty example region. It was sent to Unity as silent music.
 - The Editor's Pause button no longer drops playing sounds. Loops used to restart from the beginning when you resumed.
 - The Live tab's meters stay readable when the window is docked in a narrow column.
 

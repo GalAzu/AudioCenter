@@ -1,5 +1,5 @@
 -- @noindex
--- Adds tracks that match the buses in Unity, with an example music region. Nothing in the session is changed.
+-- Adds tracks that match the buses in Unity. Nothing in the session is changed.
 local folder = debug.getinfo(1, "S").source:match("@(.*[/\\])")
 local M = dofile(folder .. "audiocenter_core.lua")
 local R, proj = reaper, M.project()
@@ -14,12 +14,6 @@ M.add_track(proj, "Music", 92, 168, 184, 1)
 M.add_track(proj, "@drums", 92, 168, 184)
 M.add_track(proj, "@bass", 92, 168, 184)
 M.add_track(proj, "@melody", 92, 168, 184, -1)
-local regions = (M.marks(proj))
-if #regions == 0 then
-  local beats = R.TimeMap_GetTimeSigAtTime(proj, 0)
-  local bar = 60 / R.TimeMap_GetDividedBpmAtTime(0) * beats
-  M.add_region(proj, 0, bar * 8, "mus_example")
-end
 R.PreventUIRefresh(-1)
 R.Undo_EndBlock("Audio Center: set up tracks", -1)
 R.TrackList_AdjustWindows(false)

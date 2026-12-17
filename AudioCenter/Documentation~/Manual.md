@@ -79,7 +79,16 @@ Export all layers at the same length and sample rate, ending exactly on a bar. *
 
 ## REAPER
 
-Regions can be sent from REAPER as sounds and music, replaced in place, and opened again from Unity. See [Working with REAPER](Reaper.md).
+Regions can be sent from REAPER as sounds and music, replaced in place, and opened again from Unity.
+
+![The Audio Center panel in REAPER](images/reaper-panel.png)
+
+- **Names decide.** `step_grass_01` is a variation of Step Grass, `ui_` goes to the UI bus, `mus_` is music.
+- **Tracks named `@something`** become layers, for sounds and for music.
+- **The panel** shows what is new, what changed and what Unity already has.
+- **The Reaper tab** in Unity lists what arrived, sets the loudness of each kind of sound, and asks REAPER for sounds that are still silent.
+
+The full guide, with a first session step by step: [Working with REAPER](Reaper.md)
 
 ## Mixing
 

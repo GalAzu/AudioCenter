@@ -44,11 +44,11 @@ After that, everything is in **Tools > Audio Center > Open Audio Center** (Ctrl/
 
 ## From REAPER to the game
 
-Name a region `step_grass_01`, press Send, and it is a variation of the Step Grass sound in Unity. `mus_battle` arrives as music with its tempo, layers, intro and exit cues. **Edit in REAPER** takes you back from the sound to its region.
+Name a region `step_grass_01`, press Send, and it is a variation of the Step Grass sound in Unity. `mus_battle` arrives as music with its tempo, layers, intro and exit cues. Tracks named `@body` and `@tail` become layers of one sound. Send again and the same clips are replaced. **Edit in REAPER** takes you back from the sound to its region.
 
-The REAPER tools also split recordings, trim silence, match loudness, make loops, and humanize or scatter sounds. Tracks named `@body` and `@tail` become layers of one sound.
+![The Audio Center panel in REAPER, showing what is new, changed or already in Unity](Documentation~/images/reaper-panel.png)
 
-This part is new and has not been run inside REAPER yet. [How it works](Documentation~/Reaper.md)
+Tested in REAPER 7.86 on a Mac, and not on Windows yet. [Set it up and send your first sounds](Documentation~/Reaper.md)
 
 ## Add sound with no code
 

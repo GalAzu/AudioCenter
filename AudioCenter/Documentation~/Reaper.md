@@ -1,24 +1,75 @@
 # Working with REAPER
 
-Mark a region in REAPER, name it, press **Send**. It becomes a sound or a piece of music in Unity, with its variations, layers, loop and levels in place. Send it again and the same clip is replaced, so nothing that uses it breaks.
+Mark a region in REAPER, name it, press **Send**. It becomes a sound or a piece of music in Unity, with its variations, layers, loop and levels in place. Change it and send again: the same clip is replaced, and nothing in the game that uses it breaks.
 
-> **Status: new.** The scripts were checked against REAPER's documentation, and their logic was run against a stand-in for REAPER, but they have not been run inside REAPER itself yet. The Unity side was checked with a simulated delivery. Try it on a copy of your session first, and please report what you find.
+![A REAPER session with named regions for footsteps, a door, a click, ambience and music](images/reaper-session.png)
 
-It uses only REAPER itself. Your render settings are saved before each send and put back after it.
+It works on plain REAPER, with no extensions to install.
+
+> **Tested** in REAPER 7.86 on a Mac with Unity 6000.6. **Not tested on Windows yet.** If you try it there, please [tell us how it went](https://github.com/GalAzu/AudioCenter/issues/new/choose).
+
+**On this page:** [Connect](#connect) · [Your first sounds](#your-first-sounds) · [The panel](#the-panel) · [Names](#names) · [Layered sounds](#layered-sounds) · [Music](#music) · [Back in Unity](#back-in-unity) · [Every action](#every-action) · [When something is wrong](#when-something-is-wrong) · [Good to know](#good-to-know)
 
 ## Connect
 
-1. In Unity, open **Tools > Audio Center > Open Audio Center**, then the **Reaper** tab, and press **Connect REAPER**. This copies the scripts into REAPER's folder. If you agree, it also adds one line to `Scripts/__startup.lua`, so that REAPER listens for Unity whenever it starts.
-2. Restart REAPER. Or load `Audio Center - Listen for Unity.lua` from `Scripts/AudioCenter` with **Actions > New action > Load ReaScript**, and run it.
-3. Run **Audio Center - Panel** from the action list. It can be docked.
+You do this once.
 
-For a portable REAPER, press **Choose folder** first.
+1. In Unity, choose **Tools > Audio Center > Open Audio Center**, open the **Reaper** tab and press **Connect REAPER**. This copies the scripts into REAPER. If you agree, it also adds one line to REAPER's startup script, so that REAPER listens for Unity whenever it is open.
+2. Restart REAPER.
+3. In REAPER, open the action list (press **?**), search for `Audio Center` and run **Audio Center - Panel**.
 
-ReaPack users can import `https://raw.githubusercontent.com/GalAzu/AudioCenter/main/index.xml` instead of step 1. You still need to press Connect once in each Unity project, so that REAPER knows about it.
+If the actions are not in the list, choose **New action > Load ReaScript**, go to `Scripts/AudioCenter` in REAPER's resource folder, and load the files that start with `Audio Center`.
 
-## Name your regions
+For a portable REAPER, press **Choose folder** in Unity first.
 
-![Levels and names in the Reaper tab](images/reaper.png)
+**With ReaPack:** import `https://raw.githubusercontent.com/GalAzu/AudioCenter/main/index.xml`. You still need to press Connect once in each Unity project, so that REAPER knows about it.
+
+## Your first sounds
+
+From an empty session to sounds in Unity. Keep Unity open while you do it.
+
+**1. Save the session.** Keep it outside Unity's `Assets` folder. Unity remembers where it is, so it can bring you back.
+
+**2. Add tracks.** In the panel, press **Tools > Set up tracks for game audio**. You get one coloured track for each bus in Unity, and a Music folder with a track for each layer. You can also skip this and use your own tracks.
+
+**3. Make the sounds.** Place four footsteps on the Effects track, with a gap between them. Edit, process and layer them as you like. What you hear is what gets sent, with every plug-in on the track and the master.
+
+**4. Make regions.** Select the four items and press **Regions** in the panel. Type `step_grass`. You get `step_grass_01` to `step_grass_04`. Items that touch or overlap share one region.
+
+**5. Check.** Press **Check**. It finds cut tails, empty regions, double names and loops that drift off the beat.
+
+![The panel with eight new regions](images/reaper-panel-new.png)
+
+**6. Send.** Press **Send changed**. The first time, it asks which Unity project this session belongs to.
+
+**7. Listen in Unity.** The sounds appear in the **Reaper** tab, under Arrivals. The four footsteps are now one sound called *Step grass*, with four variations and its level already set.
+
+![Arrivals in Unity: music with two layers, ambience, a click, a door and four footsteps](images/reaper-arrivals.png)
+
+**8. Change something.** Go back to REAPER, edit the second footstep and press **Send changed** again. Only that one is sent, and it replaces the old file.
+
+## The panel
+
+![The panel after a few edits](images/reaper-panel.png)
+
+The panel lists every region in the session. The colour on the left is the kind of sound, and the word on the right says where it stands:
+
+| | |
+|---|---|
+| **New** | Unity doesn't have it yet |
+| **Changed** | The region, an item, a plug-in or a level changed since you sent it |
+| **In Unity** | Unity has this version |
+| **Look** | Something needs fixing. Hold the mouse over the row to read what |
+
+- **Click** a row to pick it. **Cmd** or **Ctrl** adds to the pick, **Shift** takes a range. Send and the tools then work on those rows only.
+- **▶** plays the region. **Double-click** zooms to it.
+- **Right-click** to send, rename or show one region.
+- Click the **project name** at the top to send to another Unity project.
+- **Tools > Dock this panel** puts it in REAPER's docker.
+
+## Names
+
+The name of a region decides what it becomes:
 
 | Region | Becomes |
 |---|---|
@@ -27,76 +78,86 @@ ReaPack users can import `https://raw.githubusercontent.com/GalAzu/AudioCenter/m
 | `vo_guard_hello` | A line of speech |
 | `amb_forest` | An ambience loop |
 | `mus_battle` | Music, with the tempo and time signature of the session |
-| `sword_01` with tracks named `@swing` and `@metal` | One sound with two layers. Each layer picks its own variation |
-| `mus_battle@drums` | One layer of that music, from the track or folder named `drums` |
+| Anything else | A sound effect |
 
-Inside a music region:
+Each kind gets its own loudness on the way out, so footsteps match footsteps and clicks match clicks. Change the targets in Unity, in the **Reaper** tab under **Levels for each kind of sound**. The whole team shares them.
 
-- Name tracks or folders `@drums`, `@bass` and so on. A region called `mus_battle` then sends each one as its own layer.
-- A marker named `loop` sets where the loop begins. What comes before it plays once, as the intro.
-- Markers named `exit` are good moments to leave. Set the next track to **enter on Next Cue** and it waits for one.
+![Levels and names in the Reaper tab](images/reaper.png)
+
+If Unity already has a sound with that name, the region joins it instead of making a second one.
 
 ## Layered sounds
 
-Put the parts of an effect on tracks or folders named `@swing`, `@metal` and `@tail`. A region over them sends each part as its own file, and Unity plays them together.
+Put the parts of an effect on tracks or folders named `@swing`, `@metal` and `@tail`. A region over them, `sword_01`, sends each part as its own file, and Unity plays them together.
 
 - Make more regions, `sword_02` and `sword_03`, and every layer gets three variations. Unity picks each layer separately, so 3 + 3 + 3 files give 27 different swords.
 - The first layer, from the top of the track list, becomes the main clips of the sound. The others become its layers.
 - Anything in the region that is not on an `@` track is left out. The panel warns you about it.
 - Layers are not matched to a loudness, because that would change the balance between them.
 
-## Humanize
+## Music
 
-Select items and run **Humanize selected items**, or press **Humanize** in the panel. Set how far volume, pitch, timing, left and right, start and length may move, or start from *Subtle*, *Natural* or *Wild*.
+1. Set the tempo of the session.
+2. Put each layer on its own track or folder, named `@drums`, `@bass` and so on.
+3. Make one region over the whole piece and name it `mus_battle`. End it exactly on a bar.
+4. Is there an intro? Put the cursor where the loop begins and choose **Tools > Add loop marker at cursor**. What comes before it plays once.
+5. Put the cursor on good moments to leave the music and choose **Tools > Add exit cue at cursor**. In Unity, set the next track to enter on **Next Cue** and it waits for one of them.
+6. Send.
 
-- **Humanize** changes the selected items. Press it again for another try. Every try starts from the original, so changes never add up.
-- **Put back** returns the items to how they were. It works while the window is open. After that, use Undo.
-- **Make variations** adds changed copies at the end of the session, each in a numbered region, ready to send as one sound. If an item has several takes, each copy uses the next one.
-- **Scatter** fills a stretch of time with changed copies of the selected sounds: birds, drips, debris, a crowd.
-- Space plays and stops. Enter presses Humanize. Esc closes the window.
+In the session at the top of this page, `mus_battle` arrives as a four-second intro and a loop with two layers, Drums and Bass, at 120 bpm with one exit cue. How loud each layer is at each intensity is [set in Unity](Manual.md#music).
 
-**REAPER or Unity?** Unity can already change volume, pitch, timing, start, filter and panning on every play, from one file. Use that first: it costs no memory and never repeats. Use Humanize for what Unity cannot do well: pitch without a change of speed, reversed copies, different edits and takes, and beds that you want to mix by hand.
+A region named `mus_battle@drums` sends only that layer, from the track or folder named `drums`.
 
-## Prepare a recording
+## Back in Unity
 
-1. **Split recording into sounds** cuts a long take at its silences and gives each sound a numbered region. Microphones that lie over each other are cut in the same places.
-2. **Trim silence of selected items** removes silence at both ends and adds short fades against clicks.
-3. **Match loudness of selected items** brings them to one loudness, or to each other, with the take volume. It stays 1 dB under the ceiling.
-4. **Space items evenly** puts the same gap after each sound. Regions and their markers move along.
-5. **Make seamless loop** rebuilds a texture so that its end runs into its start, with a crossfade in the middle. It suits wind, rain and engines, and not music.
+Everything is in the **Reaper** tab.
 
-Every step is one Undo.
+- **Arrivals** shows each delivery and plays it. If you renamed a region, it offers to rename the sound as well.
+- **Edit in REAPER** opens the session at that region. It is also on each sound, in its right-click menu and on music tracks.
+- **Still silent** lists sounds that have no audio yet, and makes a named, empty region for each in REAPER. Use it when the programmer made the list of sounds first.
+- **Play session** records what plays in the game, then lays it out in REAPER on one track for each bus. Use it to mix against real gameplay.
 
-## Actions
+## Every action
+
+All of them are in REAPER's action list, so you can give them shortcuts or toolbar buttons. Their names start with **Audio Center -**.
 
 | Action | Does |
 |---|---|
-| Panel | Lists the regions, shows what is new or changed, sends and plays them |
-| Send changed / selected / all regions | Sends without opening the panel |
-| Create regions from selected items | One named region for each group of overlapping items |
-| Humanize selected items | Opens the Humanize window |
-| Make variations of selected items | Opens the same window |
-| Split recording, Trim silence, Match loudness, Space items, Make seamless loop | See [Prepare a recording](#prepare-a-recording) |
-| Number selected regions as variations | Gives them one name and numbers |
-| Rename regions | Finds and replaces text, and adds text around names. Numbers and layers stay in place |
-| Check regions | Finds cut tails, empty regions, double names and loops that drift off the beat |
-| Add loop marker / exit cue at cursor | Adds the markers described above |
-| Set up tracks for game audio | Adds tracks that match the buses |
-| Choose Unity project | Changes where this session sends to |
+| **Panel** | Lists the regions, shows what is new or changed, plays and sends them |
+| **Listen for Unity** | Lets Unity open sessions and ask for sounds. It runs by itself if you agreed to that when connecting |
+| **Send changed regions to Unity** | Sends what is new or changed |
+| **Send selected regions to Unity** | Sends the selected regions, those in the time selection, or the one under the cursor |
+| **Send all regions to Unity** | Sends everything again |
+| **Create regions from selected items** | One named region for each group of touching items, numbered if there are several |
+| **Number selected regions as variations** | `door`, `door`, `door` becomes `door_01`, `door_02`, `door_03` |
+| **Rename regions** | Finds and replaces text, and adds text before or after. Numbers and layers stay in place |
+| **Check regions** | Lists what would cause trouble in Unity |
+| **Add loop marker at cursor** | Marks where the loop of a music region begins |
+| **Add exit cue at cursor** | Marks a good moment to leave the music |
+| **Set up tracks for game audio** | Adds tracks that match the buses in Unity. Your own tracks stay as they are |
+| **Choose Unity project** | Changes where this session sends to |
 
-## In Unity
+## When something is wrong
 
-- **Arrivals** shows each delivery and plays it. If you renamed a region, it offers to rename the sound as well.
-- **Edit in REAPER**, on a sound, its right-click menu or a music track, opens the session at that region. If REAPER is not listening, the session opens without moving to the region.
-- **Still silent** lists sounds that have no audio, and makes a named, empty region for each in REAPER.
-- **Play session** records what plays in the game, then lays it out in REAPER on one track for each bus.
-- **Levels** sets how loud each kind of sound leaves REAPER. It is saved in `ProjectSettings/AudioCenterReaper.json`, for the whole team.
+| You see | Try |
+|---|---|
+| Nothing arrives in Unity | Keep Unity open, and look at the project name at the top of the panel. It must be the project you have open |
+| The panel says **No Unity project yet** | Press **Connect REAPER** in the Unity project, then click the top of the panel |
+| *was not sent, because it is silent* | A track is muted, or the audio files are missing. The old version in Unity is kept |
+| *A track is soloed* | Only that track would be heard in Unity. Turn solo off, unless you mean it |
+| *cuts off the last … of an item* | The region ends before the sound does. Make it longer |
+| *loops after 7.93 bars* | The music region does not end on a bar, so changes would drift off the beat |
+| *has items outside its "@" tracks* | Move them to an `@` track, or they are left out |
+| **Edit in REAPER** opens the session but not the region | REAPER isn't listening. Run **Audio Center - Listen for Unity** |
+| **Update the scripts** shows in the Reaper tab | Audio Center in Unity is newer than its scripts in REAPER. Press it, then restart REAPER |
 
 ## Good to know
 
+- Your render settings are saved before each send and put back after it.
 - Volume, pitch, limits and distance set in Unity are kept when you send again. Tempo and cues change only if they changed in REAPER.
-- Keep sessions outside the `Assets` folder. Unity remembers the path to them relative to the project.
+- You can switch to Unity while REAPER is still sending.
 - Clips arrive as 24-bit WAV in `Assets/AudioCenter/Reaper`. Move or rename them as you like. Use Git LFS for them if you use Git.
 - Deleting a region in REAPER deletes nothing in Unity.
 - If a delivery cannot be brought in, its files are kept in `Library/AudioCenter/Failed`.
 - REAPER and Unity must be on the same computer.
+- For variation, try Unity first: [random pitch, volume, filter and more](Manual.md) on each play cost no extra files.

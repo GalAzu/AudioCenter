@@ -1,6 +1,6 @@
 # Audio Center
 
-**Game audio for Unity 6 that a sound designer can run without waiting for a programmer.** 2D and 3D, with visual editors, layered music, live profiling and a bridge to REAPER. It uses Unity's own audio only: no middleware and nothing to buy. MIT licence.
+**Game audio for Unity 6 that a sound designer can run without waiting for a programmer.** Visual editors, layered music and live profiling inside Unity, and a two-way bridge to REAPER. It uses Unity's own audio only: no middleware and nothing to buy. 2D and 3D. MIT licence.
 
 [Get started](AudioCenter/Documentation~/Getting-started.md) · [Manual](AudioCenter/Documentation~/Manual.md) · [REAPER](AudioCenter/Documentation~/Reaper.md) · [Contribute](CONTRIBUTING.md) · [Changes](AudioCenter/CHANGELOG.md)
 
@@ -20,7 +20,23 @@ https://github.com/GalAzu/AudioCenter.git?path=/AudioCenter
 
 The setup window opens by itself. It makes your mixer, brings in your audio and can build a playable demo. The [illustrated guide](AudioCenter/Documentation~/Getting-started.md) shows each step.
 
-To stay on one version, add it to the end of the address: `?path=/AudioCenter#v0.4.0`
+To stay on one version, add its tag from the [releases page](https://github.com/GalAzu/AudioCenter/releases) to the end of the address, for example `?path=/AudioCenter#v0.3.0`.
+
+## From REAPER to the game
+
+Name a region, press **Send**, and it is a sound in Unity. There is no export, no import and no dragging files.
+
+![A REAPER session with named regions for footsteps, a door, a click, ambience and music](AudioCenter/Documentation~/images/reaper-session.png)
+
+- `step_grass_01` to `step_grass_04` arrive as **one sound with four variations**, at the right level, on the right bus.
+- `mus_battle` arrives as **music** with its tempo, intro, layers and exit cues.
+- Tracks named `@swing` and `@metal` arrive as **layers** of one sound.
+- The panel shows what is new, what changed and what Unity already has. Send again, and the same clips are replaced.
+- **Edit in REAPER** takes you from a sound in Unity back to its region.
+
+![The Audio Center panel in REAPER](AudioCenter/Documentation~/images/reaper-panel.png)
+
+It works on plain REAPER. [Set it up and send your first sounds](AudioCenter/Documentation~/Reaper.md)
 
 ## What you can do
 
@@ -32,7 +48,7 @@ To stay on one version, add it to the end of the address: `?path=/AudioCenter#v0
 | **World** | Emitters, zones, random ambience, footsteps that follow the ground |
 | **Speech** | A dialogue queue with captions |
 | **Find problems** | See what played and what was refused, and why. Check memory, import settings and loudness |
-| **REAPER** | Send regions to Unity as layered sounds and music, and go back to the session from Unity. Humanize, scatter, split, trim, loop and match loudness |
+| **REAPER** | Send regions to Unity as layered sounds and music, and go back to the session from Unity. Matched loudness, checks, batch renaming, and regions for sounds that are still missing |
 
 ### Every sound in one place
 
@@ -72,15 +88,16 @@ Clips, levels, variation, limits and distance stay with the audio person. Many s
 
 ## Status
 
-Version 0.3 is an early release. Try it on a copy of your project first.
+Version 0.4 is an early release. Try it on a copy of your project first.
 
 | | |
 |---|---|
-| Unity 6000.6 on Mac | Developed and tested here. 53 automated tests pass |
+| Unity 6000.6 on Mac | Developed and tested here. 73 automated tests pass |
 | Unity 6000.0 to 6000.5 | Should work, not tested yet |
 | Mac and Web builds | Ran with version 0.1 |
 | Windows, phones, consoles | Not tested yet |
-| REAPER bridge | The Unity side was tested with a simulated delivery. The scripts were run against a stand-in for REAPER. **They have not been run inside REAPER yet** |
+| REAPER bridge on Mac | Every action was run in REAPER 7.86, and sounds, layers and music were sent to Unity 6000.6, changed and sent again |
+| REAPER bridge on Windows | Not tested yet |
 
 Tried it somewhere new? [Tell us what happened](https://github.com/GalAzu/AudioCenter/issues/new/choose), even if it just worked.
 
@@ -92,8 +109,8 @@ You're welcome to fork, change and ship it, in paid games too. Keep the licence 
 
 | Folder | What it is |
 |---|---|
-| `AudioCenter` | The package |
+| `AudioCenter` | The package, with the REAPER scripts in `Reaper~` |
 | `DevProject` | The Unity project used to develop it |
-| `Unity`, `Fmod+Unity` | Older example scripts, kept for reference. Audio Center replaces the Unity ones |
+| `index.xml` | The list that ReaPack reads to install the REAPER scripts |
 
 [MIT licence](LICENSE). Copyright (c) 2026 Gal Azulay.

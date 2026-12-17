@@ -4,7 +4,7 @@ Bug reports, test results from other machines, sound design opinions and code ar
 
 ## The most useful things right now
 
-- Run the REAPER bridge in a real session and report what happens.
+- Run the REAPER bridge on Windows, or with your own sessions and plug-ins, and report what happens.
 - Try Audio Center on Windows, a phone, or Unity 6000.0.
 - Tell us where the windows or the guide confused you.
 

@@ -2,7 +2,7 @@
   "name": "com.galazulay.audiocenter",
   "version": "0.4.0",
   "displayName": "Audio Center",
-  "description": "Game audio for Unity, built for audio people and programmers alike. Sound events, buses, ducking, dynamic music, surfaces, ambience, visual editors and live profiling. 2D and 3D, native Unity audio only, no paid dependencies.",
+  "description": "Game audio for Unity, built for audio people and programmers alike. Sound events, buses, ducking, dynamic music, surfaces, ambience, visual editors, live profiling and a two-way bridge to REAPER. 2D and 3D, native Unity audio only, no paid dependencies.",
   "unity": "6000.0",
   "documentationUrl": "https://github.com/GalAzu/AudioCenter/blob/main/AudioCenter/Documentation~/Getting-started.md",
   "changelogUrl": "https://github.com/GalAzu/AudioCenter/blob/main/AudioCenter/CHANGELOG.md",

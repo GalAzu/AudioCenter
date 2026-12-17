@@ -2,18 +2,14 @@
 <index version="1" name="Audio Center">
   <category name="Audio Center">
     <reapack name="Audio Center - Panel.lua" type="script" desc="Audio Center: send sounds and music to Unity">
-      <version name="0.4.0" author="Gal Azulay" time="2026-12-16T00:00:00Z">
-        <changelog><![CDATA[Humanize window, splitting, trimming, loops, loudness, spacing and renaming. Layered sounds.]]></changelog>
+      <version name="0.4.0" author="Gal Azulay" time="2026-12-17T00:00:00Z">
+        <changelog><![CDATA[Layered sounds from @ tracks. Rename regions.]]></changelog>
         <source file="Audio Center - Add exit cue at cursor.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/Audio%20Center%20-%20Add%20exit%20cue%20at%20cursor.lua</source>
         <source file="Audio Center - Add loop marker at cursor.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/Audio%20Center%20-%20Add%20loop%20marker%20at%20cursor.lua</source>
         <source file="Audio Center - Check regions.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/Audio%20Center%20-%20Check%20regions.lua</source>
         <source file="Audio Center - Choose Unity project.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/Audio%20Center%20-%20Choose%20Unity%20project.lua</source>
         <source file="Audio Center - Create regions from selected items.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/Audio%20Center%20-%20Create%20regions%20from%20selected%20items.lua</source>
-        <source file="Audio Center - Humanize selected items.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/Audio%20Center%20-%20Humanize%20selected%20items.lua</source>
         <source file="Audio Center - Listen for Unity.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/Audio%20Center%20-%20Listen%20for%20Unity.lua</source>
-        <source file="Audio Center - Make seamless loop.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/Audio%20Center%20-%20Make%20seamless%20loop.lua</source>
-        <source file="Audio Center - Make variations of selected items.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/Audio%20Center%20-%20Make%20variations%20of%20selected%20items.lua</source>
-        <source file="Audio Center - Match loudness of selected items.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/Audio%20Center%20-%20Match%20loudness%20of%20selected%20items.lua</source>
         <source file="Audio Center - Number selected regions as variations.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/Audio%20Center%20-%20Number%20selected%20regions%20as%20variations.lua</source>
         <source file="Audio Center - Panel.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/Audio%20Center%20-%20Panel.lua</source>
         <source file="Audio Center - Rename regions.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/Audio%20Center%20-%20Rename%20regions.lua</source>
@@ -21,12 +17,7 @@
         <source file="Audio Center - Send changed regions to Unity.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/Audio%20Center%20-%20Send%20changed%20regions%20to%20Unity.lua</source>
         <source file="Audio Center - Send selected regions to Unity.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/Audio%20Center%20-%20Send%20selected%20regions%20to%20Unity.lua</source>
         <source file="Audio Center - Set up tracks for game audio.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/Audio%20Center%20-%20Set%20up%20tracks%20for%20game%20audio.lua</source>
-        <source file="Audio Center - Space items evenly.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/Audio%20Center%20-%20Space%20items%20evenly.lua</source>
-        <source file="Audio Center - Split recording into sounds.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/Audio%20Center%20-%20Split%20recording%20into%20sounds.lua</source>
-        <source file="Audio Center - Trim silence of selected items.lua" main="main">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/Audio%20Center%20-%20Trim%20silence%20of%20selected%20items.lua</source>
         <source file="audiocenter_core.lua">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/audiocenter_core.lua</source>
-        <source file="audiocenter_humanize.lua">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/audiocenter_humanize.lua</source>
-        <source file="audiocenter_items.lua">https://raw.githubusercontent.com/GalAzu/AudioCenter/main/AudioCenter/Reaper~/AudioCenter/audiocenter_items.lua</source>
       </version>
     </reapack>
   </category>

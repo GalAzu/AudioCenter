@@ -7,12 +7,10 @@
 --   Needs the free Audio Center package in the Unity project. Works on plain REAPER.
 --   After installing, run "Audio Center - Listen for Unity" once.
 -- @changelog
---   Humanize window, splitting, trimming, loops, loudness, spacing and renaming. Layered sounds.
+--   Layered sounds from @ tracks. Rename regions.
 -- @provides
 --   [main] Audio Center - *.lua
 --   [nomain] audiocenter_core.lua
---   [nomain] audiocenter_items.lua
---   [nomain] audiocenter_humanize.lua
 local folder = debug.getinfo(1, "S").source:match("@(.*[/\\])")
 local M = dofile(folder .. "audiocenter_core.lua")
 local R = reaper
@@ -58,7 +56,7 @@ end
 
 local function rescan()
   local proj, path = M.project()
-  local change = R.GetProjectStateChangeCount(proj)
+  local change = R.GetProjectStateChangeCount(proj) .. R.GetExtState(M.EXT, "news")
   if proj ~= view.proj then picked, anchor, scroll = {}, nil, 0 end
   if proj == view.proj and change == view.change and path == view.path then return end
   local old = {}
@@ -112,7 +110,12 @@ local function send_picked()
   M.send(view.proj, view.path, unity, list, c)
 end
 
-local function run(name) dofile(folder .. "Audio Center - " .. name .. ".lua") view.change = -1 end
+local function run(name)
+  -- The tools work on selected regions, so what is picked here becomes the selection.
+  if next(picked) then for _, r in ipairs(view.rows) do M.select_region(view.proj, r, picked[r.guid] == true) end end
+  dofile(folder .. "Audio Center - " .. name .. ".lua")
+  view.change = -1
+end
 
 -- ---------------------------------------------------------------- drawing
 
@@ -213,12 +216,11 @@ local function footer(w, h, hover)
     if any then send_picked() else M.send_action("changed", callbacks()) end
   end
   if button("Regions", 12 + (bw + 8), by, bw, bh) then run("Create regions from selected items") end
-  if button("Humanize", 12 + (bw + 8) * 2, by, bw, bh) then M.launch(folder, "Humanize selected items") end
+  if button("Check", 12 + (bw + 8) * 2, by, bw, bh) then run("Check regions") end
   if button("Tools", 12 + (bw + 8) * 3, by, bw, bh) then
     gfx.x, gfx.y = gfx.mouse_x, gfx.mouse_y
-    local names = { "Send all regions to Unity", "Split recording into sounds", "Trim silence of selected items", "Match loudness of selected items",
-      "Space items evenly", "Make seamless loop", "Number selected regions as variations", "Rename regions", "Add loop marker at cursor",
-      "Add exit cue at cursor", "Check regions", "Set up tracks for game audio", "Choose Unity project" }
+    local names = { "Send all regions to Unity", "Number selected regions as variations", "Rename regions", "Add loop marker at cursor",
+      "Add exit cue at cursor", "Set up tracks for game audio", "Choose Unity project" }
     local docked = gfx.dock(-1) & 1 == 1
     local choice = gfx.showmenu(table.concat(names, "|") .. "||" .. (docked and "!" or "") .. "Dock this panel")
     if choice == 1 then M.send_action("all", callbacks())

@@ -62,7 +62,7 @@ namespace AudioCenter.Editing
                     GUIUtility.ExitGUI();
                 }
                 GUILayout.FlexibleSpace();
-                if (found) GUILayout.Label(ReaperLink.Folder, RoomGUI.RightNote, GUILayout.Height(26));
+                if (found) GUILayout.Label(new GUIContent(ReaperLink.Folder, ReaperLink.Folder), RoomGUI.RightNote, GUILayout.MinWidth(0), GUILayout.Height(26));
             }
         }
 

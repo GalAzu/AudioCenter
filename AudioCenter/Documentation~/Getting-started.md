@@ -43,7 +43,11 @@ No audio yet? Press **Continue**. The demo makes its own.
 
 ![Setup step 4](images/setup-4-reaper.png)
 
-Skip this if you don't. [More about REAPER](Reaper.md)
+Press **Connect REAPER**, then restart REAPER. If it says that REAPER was not found, start REAPER once, or choose its folder if it is a portable install.
+
+After that, a region you name and send in REAPER is a sound in Unity. [Send your first sounds from REAPER](Reaper.md#your-first-sounds)
+
+Skip this step if you don't use REAPER.
 
 ## 6. Hear it
 

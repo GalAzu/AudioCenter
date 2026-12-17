@@ -15,6 +15,9 @@ namespace AudioCenter.Editing
     {
         const string FolderKey = "AudioCenter.ReaperFolder", Mark = "-- Audio Center: listen for Unity", ListenFile = "Audio Center - Listen for Unity.lua";
 
+        /// <summary>Scripts of earlier versions. Connect takes them out of REAPER's folder.</summary>
+        static readonly string[] Retired = { "Audio Center - Make variations of selected items.lua" };
+
         public static string ProjectRoot => Path.GetDirectoryName(Application.dataPath).Replace('\\', '/');
 
         /// <summary>REAPER's resource folder. Portable installs are chosen by hand.</summary>
@@ -70,6 +73,7 @@ namespace AudioCenter.Editing
             {
                 Directory.CreateDirectory(Scripts);
                 foreach (string f in Directory.GetFiles(Source, "*.lua")) File.Copy(f, Scripts + "/" + Path.GetFileName(f), true);
+                foreach (string f in Retired) File.Delete(Scripts + "/" + f);
                 Register();
                 string text = File.Exists(Startup) ? File.ReadAllText(Startup) : "";
                 if (!text.Contains(Mark) && EditorUtility.DisplayDialog("Start with REAPER",
