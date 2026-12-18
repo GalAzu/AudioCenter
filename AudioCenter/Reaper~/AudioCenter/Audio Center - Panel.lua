@@ -220,7 +220,7 @@ local function footer(w, h, hover)
   if button("Tools", 12 + (bw + 8) * 3, by, bw, bh) then
     gfx.x, gfx.y = gfx.mouse_x, gfx.mouse_y
     local names = { "Send all regions to Unity", "Number selected regions as variations", "Rename regions", "Add loop marker at cursor",
-      "Add exit cue at cursor", "Set up tracks for game audio", "Choose Unity project" }
+      "Add exit cue at cursor", "Import stems as music", "Set up tracks for game audio", "Choose Unity project" }
     local docked = gfx.dock(-1) & 1 == 1
     local choice = gfx.showmenu(table.concat(names, "|") .. "||" .. (docked and "!" or "") .. "Dock this panel")
     if choice == 1 then M.send_action("all", callbacks())

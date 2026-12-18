@@ -19,6 +19,7 @@ REAPER. Every action has now been run in REAPER 7.86 on a Mac, with real deliver
 - A region with no sound in it is not sent, so it can't replace good audio in Unity.
 - The bridge only holds what gets sound into Unity. Make variations of selected items was removed, and connecting again removes it from REAPER too.
 - A step-by-step guide from an empty session to sounds in Unity.
+- Import stems as music: stems exported from Cubase or another DAW become one piece, with a track for each layer, a region that ends on a bar, the tempo, the intro and exit cues. Importing again replaces the audio and keeps the markers.
 
 Fixed:
 

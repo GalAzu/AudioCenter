@@ -1140,15 +1140,262 @@ function M.handle_request(text)
   if #spot > 0 then M.add_spotting(spot) end
 end
 
+-- ---------------------------------------------------------------- music from another DAW
+
+M.AUDIO_FILES = { wav = true, wave = true, aif = true, aiff = true, flac = true, mp3 = true, ogg = true }
+local SEP = "[%s_%-%.]"
+-- What a full mix is called when the stems come with one.
+local FULL_MIX = { [""] = true, stereo_out = true, master = true, mix = true, full_mix = true, fullmix = true, full = true, main = true }
+
+function M.slug(s)
+  return (s:lower():gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", ""))
+end
+
+local function shared_start(names)
+  local p = names[1]
+  for k = 2, #names do
+    local n = 0
+    while n < #p and n < #names[k] and p:sub(n + 1, n + 1):lower() == names[k]:sub(n + 1, n + 1):lower() do n = n + 1 end
+    p = p:sub(1, n)
+  end
+  -- Back to a whole word, so "Strings" and "Strings Hi" are not cut into "Strings" and " Hi" by accident.
+  if p ~= "" and not p:match(SEP .. "$") then
+    for _, name in ipairs(names) do
+      local next_char = name:sub(#p + 1, #p + 1)
+      if next_char ~= "" and not next_char:match(SEP) then return p:match("^(.*" .. SEP .. ")") or "" end
+    end
+  end
+  return p
+end
+
+-- Reads a folder of stems. What the file names share is the piece, what differs is the layer:
+-- "Battle - Drums.wav" and "Battle - Bass.wav" give the piece "battle" with layers "drums" and "bass".
+-- A full mix ("Battle - Stereo Out.wav", or "Battle.wav" beside the stems) is left out.
+function M.read_stems(folder)
+  folder = folder:gsub("[/\\]+$", "")
+  local stems = { folder = folder, layers = {}, skipped = {} }
+  local list, i = {}, 0
+  R.EnumerateFiles(folder, -1) -- Forget REAPER's cached listing.
+  while true do
+    local file = R.EnumerateFiles(folder, i)
+    if not file then break end
+    local ext = file:match("%.([^%.]+)$")
+    if ext and M.AUDIO_FILES[ext:lower()] and not file:match("^%.") then
+      list[#list + 1] = { file = file, bare = (file:gsub("%.[^%.]+$", "")) }
+    end
+    i = i + 1
+  end
+  table.sort(list, function(a, b) return a.file:lower() < b.file:lower() end)
+  local function path(e) return folder .. "/" .. e.file end
+  -- A tempo written in a file or folder name, like "Battle 120bpm".
+  local names = { folder:match("([^/\\]+)$") or "" }
+  for _, e in ipairs(list) do names[#names + 1] = e.bare end
+  for _, words in ipairs(names) do
+    local bpm = tonumber(words:match("(%d+%.?%d*)%s*[Bb][Pp][Mm]"))
+    if bpm and bpm >= 20 and bpm <= 400 then stems.bpm = bpm break end
+  end
+  if #list == 0 then return stems end
+  table.remove(names, 1)
+  local prefix = #list > 1 and shared_start(names) or list[1].bare
+  local rest = {}
+  for _, e in ipairs(list) do
+    local layer = M.slug(e.bare:sub(#prefix + 1))
+    if #list > 1 and FULL_MIX[layer] then stems.skipped[#stems.skipped + 1] = e.file
+    else rest[#rest + 1] = { e = e, layer = layer } end
+  end
+  if #rest == 0 then rest[1] = { e = list[1], layer = "" } table.remove(stems.skipped, 1) end
+  if #list == 1 then rest[1].layer = "" end
+  local seen = {}
+  for _, x in ipairs(rest) do
+    local layer, n = x.layer, 1
+    while seen[layer] do n = n + 1 layer = x.layer .. "_" .. n end
+    seen[layer] = true
+    stems.layers[#stems.layers + 1] = { path = path(x.e), file = x.e.file, layer = layer }
+  end
+  local piece = M.slug(prefix):gsub("_?%d+%.?%d*_?bpm", ""):gsub("^_+", ""):gsub("_+$", "")
+  if piece == "" then piece = M.slug(folder:match("([^/\\]+)$") or "music") end
+  stems.piece = piece
+  return stems
+end
+
+local function same_file(a, b)
+  local fa, fb = io.open(a, "rb"), io.open(b, "rb")
+  local same = fa ~= nil and fb ~= nil
+  while same do
+    local x, y = fa:read(1 << 20), fb:read(1 << 20)
+    if x ~= y then same = false elseif not x then break end
+  end
+  if fa then fa:close() end
+  if fb then fb:close() end
+  return same
+end
+
+local function copy_file(from, to)
+  local a = io.open(from, "rb")
+  if not a then return false end
+  local b = io.open(to, "wb")
+  if not b then a:close() return false end
+  while true do
+    local chunk = a:read(1 << 20)
+    if not chunk then break end
+    b:write(chunk)
+  end
+  a:close()
+  b:close()
+  return true
+end
+
+-- A copy beside the session, so the export folder can be emptied. A file that changed gets a new name,
+-- because REAPER may still be playing the old one.
+local function keep_copy(proj, piece, from)
+  local dir = R.GetProjectPathEx(proj) .. "/" .. piece
+  if from:sub(1, #dir + 1) == dir .. "/" then return from end
+  R.RecursiveCreateDirectory(dir, 0)
+  local file = from:match("([^/\\]+)$")
+  local stem, ext = file:match("^(.*)(%.[^%.]+)$")
+  local to, n = dir .. "/" .. file, 1
+  while M.file_size(to) do
+    if same_file(from, to) then return to end
+    n = n + 1
+    to = string.format("%s/%s (%d)%s", dir, stem, n, ext)
+  end
+  return copy_file(from, to) and to or nil
+end
+
+local function find_track(proj, name)
+  for i = 0, R.CountTracks(proj) - 1 do
+    local track = R.GetTrack(proj, i)
+    if M.track_name(track):lower() == name:lower() then return track end
+  end
+end
+
+-- Puts the file on the track at that time: the item already there gets the new audio, or a new item is made.
+local function place(track, file, at, title)
+  local item
+  for i = 0, R.CountTrackMediaItems(track) - 1 do
+    local it = R.GetTrackMediaItem(track, i)
+    if math.abs(R.GetMediaItemInfo_Value(it, "D_POSITION") - at) < 1e-3 then item = it break end
+  end
+  local source = R.PCM_Source_CreateFromFile(file)
+  if not source then return nil end
+  local take = item and R.GetActiveTake(item)
+  if not take then
+    item = item or R.AddMediaItemToTrack(track)
+    take = R.AddTakeToMediaItem(item)
+  end
+  local old = R.GetMediaItemTake_Source(take)
+  R.SetMediaItemTake_Source(take, source)
+  if old then R.PCM_Source_Destroy(old) end
+  local length = R.GetMediaSourceLength(source)
+  R.SetMediaItemTakeInfo_Value(take, "D_STARTOFFS", 0)
+  R.GetSetMediaItemTakeInfo_String(take, "P_NAME", title, true)
+  R.SetMediaItemInfo_Value(item, "D_POSITION", at)
+  R.SetMediaItemInfo_Value(item, "D_LENGTH", length)
+  R.UpdateItemInProject(item)
+  return length
+end
+
+local LAYER_COLORS = { { 90, 160, 230 }, { 120, 200, 120 }, { 230, 150, 80 }, { 200, 110, 200 }, { 230, 210, 90 }, { 100, 200, 200 } }
+
+local function bar_at(proj, time)
+  local in_bar, bar, bar_beats = R.TimeMap2_timeToBeats(proj, time)
+  return bar, in_bar / bar_beats
+end
+
+-- Lays stems out as one piece of music: a track for each layer, one region that ends on a bar, the tempo
+-- at its start, and the intro and exit cues. A piece of that name already in the session keeps its place
+-- and markers and gets the new audio.
+-- options: name, bpm, num, denom, intro (bars), every (bars between exit cues). Returns notes for the user.
+function M.import_stems(proj, stems, options)
+  local regions = M.marks(proj)
+  local existing
+  for _, r in ipairs(regions) do if r.name:lower() == options.name:lower() then existing = r end end
+  local start = 0
+  if existing then start = existing.start
+  else
+    local last = 0
+    for i = 0, R.CountMediaItems(proj) - 1 do
+      local item = R.GetMediaItem(proj, i)
+      last = math.max(last, R.GetMediaItemInfo_Value(item, "D_POSITION") + R.GetMediaItemInfo_Value(item, "D_LENGTH"))
+    end
+    for _, r in ipairs(regions) do last = math.max(last, r.stop) end
+    if last > 0 then start = R.TimeMap2_beatsToTime(proj, 0, (bar_at(proj, last)) + 2) end
+  end
+
+  local index, found = R.FindTempoTimeSigMarker(proj, start + 1e-6), -1
+  if index >= 0 then
+    local _, at = R.GetTempoTimeSigMarker(proj, index)
+    if math.abs(at - start) < 1e-6 then found = index end
+  end
+  R.SetTempoTimeSigMarker(proj, found, start, -1, -1, options.bpm, options.num, options.denom, false)
+  R.UpdateTimeline()
+
+  local notes, longest, layers = {}, 0, {}
+  for k, s in ipairs(stems.layers) do
+    local track_name = s.layer == "" and options.name or "@" .. s.layer
+    local track = find_track(proj, track_name)
+    if not track then
+      local c = LAYER_COLORS[(k - 1) % #LAYER_COLORS + 1]
+      track = M.add_track(proj, track_name, c[1], c[2], c[3])
+    end
+    local file = keep_copy(proj, M.slug(options.name), s.path)
+    local length = file and place(track, file, start, s.layer ~= "" and s.layer or options.name)
+    if length then
+      longest = math.max(longest, length)
+      layers[s.layer:lower()] = true
+    else notes[#notes + 1] = "Could not read " .. s.file .. "." end
+  end
+  if longest == 0 then return nil, "None of the stems could be read." end
+  R.Main_OnCommand(40047, 0) -- Build missing peaks.
+
+  local first = bar_at(proj, start + 1e-6)
+  local last_bar, part = bar_at(proj, start + longest)
+  local bars = math.max(1, last_bar - first + (part > 0.98 and 1 or 0))
+  local stop = R.TimeMap2_beatsToTime(proj, 0, first + bars)
+  if start + longest > stop + 0.01 then
+    notes[#notes + 1] = string.format("The stems go on %.1f s past bar %d, where the region ends. That is the tail: the loop ends on the bar.",
+      start + longest - stop, bars)
+  end
+
+  local color = R.ColorToNative(240, 190, 80) | 0x1000000
+  if existing then
+    if math.abs(existing.stop - stop) > 1e-6 then M.move_region(proj, existing, start, stop) end
+  else M.add_region(proj, start, stop, options.name) end
+  local had_loop, had_exits = existing and existing.loop, existing and #existing.exits > 0
+  local intro = math.floor(options.intro or 0)
+  if intro > 0 and intro < bars and not had_loop then
+    R.AddProjectMarker2(proj, false, R.TimeMap2_beatsToTime(proj, 0, first + intro), 0, "loop", -1, color)
+  end
+  local every = math.floor(options.every or 0)
+  if every > 0 and not had_exits then
+    for b = math.max(intro, 0) + every, bars - 1, every do
+      R.AddProjectMarker2(proj, false, R.TimeMap2_beatsToTime(proj, 0, first + b), 0, "exit", -1, color)
+    end
+  end
+  if existing and (had_loop or had_exits) then notes[#notes + 1] = "Its loop marker and exit cues stayed where they were." end
+
+  -- Layers of the old version that the new stems no longer have.
+  for i = 0, R.CountTracks(proj) - 1 do
+    local track = R.GetTrack(proj, i)
+    local layer = M.track_name(track):match("^@%s*(.+)$")
+    if layer and not layers[layer:lower()] and has_items(proj, track, start, stop) then
+      notes[#notes + 1] = "\"@" .. layer .. "\" is not in the new stems but still plays in this piece. Mute or delete it if it is gone."
+    end
+  end
+  for _, f in ipairs(stems.skipped) do notes[#notes + 1] = f .. " looks like the full mix, so it was left out." end
+  return { start = start, stop = stop, bars = bars, layers = #stems.layers, notes = notes }
+end
+
 -- ---------------------------------------------------------------- listening
 
 M.ACTIONS = { "Listen for Unity", "Panel", "Send changed regions to Unity", "Send selected regions to Unity", "Send all regions to Unity",
   "Create regions from selected items", "Number selected regions as variations", "Rename regions", "Check regions",
-  "Add loop marker at cursor", "Add exit cue at cursor", "Set up tracks for game audio", "Choose Unity project" }
+  "Add loop marker at cursor", "Add exit cue at cursor", "Import stems as music", "Set up tracks for game audio",
+  "Choose Unity project" }
 
--- Puts the actions in REAPER's action list, once for each version and script folder.
+-- Puts the actions in REAPER's action list, again whenever the version, the actions or the script folder change.
 function M.register(folder)
-  local stamp = M.VERSION .. "|" .. folder
+  local stamp = M.VERSION .. "|" .. #M.ACTIONS .. "|" .. folder
   if R.GetExtState(M.EXT, "registered") == stamp then return end
   for i, name in ipairs(M.ACTIONS) do R.AddRemoveReaScript(true, 0, folder .. "Audio Center - " .. name .. ".lua", i == #M.ACTIONS) end
   R.SetExtState(M.EXT, "registered", stamp, true)

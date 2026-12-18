@@ -108,6 +108,20 @@ In the session at the top of this page, `mus_battle` arrives as a four-second in
 
 A region named `mus_battle@drums` sends only that layer, from the track or folder named `drums`.
 
+### Music written in another DAW
+
+Compose in Cubase, Logic or anything else, and let REAPER deliver it.
+
+1. In your DAW, set the locators to the piece: from its first bar to the bar where the loop ends.
+2. Export one file for each layer into an empty folder. In Cubase that is **File > Export > Audio Mixdown** with **Channel Batch Export**, ticking the group or instrument channels that are your layers. Names like `Battle - Drums.wav` and `Battle - Bass.wav` work best. A full mix beside them is recognized and left out.
+3. Put the tempo in the folder name, like `Battle 120bpm`, and it is filled in for you.
+4. In REAPER choose **Tools > Import stems as music** and pick any one of the files.
+5. Check the name, tempo, time signature, intro bars and how often to place exit cues, then press OK.
+
+Each stem goes on its own `@` track, and one region covers the piece, ending on its last whole bar. It goes after everything else in the session, starting on a bar, with the tempo you gave. A reverb tail past the last bar stays outside the region. The files are copied next to the session, so the export folder can be emptied.
+
+When the music changes, export again and import with the same name. The new audio replaces the old in place. The region grows or shrinks to the new length, and your loop marker and exit cues stay. A layer that is no longer in the export is pointed out, not deleted. Then send changed.
+
 ## Back in Unity
 
 Everything is in the **Reaper** tab.
@@ -134,6 +148,7 @@ All of them are in REAPER's action list, so you can give them shortcuts or toolb
 | **Check regions** | Lists what would cause trouble in Unity |
 | **Add loop marker at cursor** | Marks where the loop of a music region begins |
 | **Add exit cue at cursor** | Marks a good moment to leave the music |
+| **Import stems as music** | Lays out stems from another DAW as one piece of music, or replaces the audio of a piece already there |
 | **Set up tracks for game audio** | Adds tracks that match the buses in Unity. Your own tracks stay as they are |
 | **Choose Unity project** | Changes where this session sends to |
 
