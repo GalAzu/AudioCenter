@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Audio Center: working with REAPER</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111111,#eef0f3);--mute:light-dark(#555b66,#9aa3b2);--rule:light-dark(#e3e5ea,#262b35);--panel:light-dark(#f4f5f7,#161a22);--blue:#0a5cff;--amber:#ffb400;--green:#00a05a;--red:#e6261f;--bl:light-dark(#0a5cff,#5b93ff);--gr:light-dark(#00804a,#2ecc85);--rd:light-dark(#c81e17,#ff6b63);--am:light-dark(#9a6a00,#ffc940)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.band+.band{border-top:1px solid var(--rule)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;letter-spacing:-.02em;font-weight:800;margin:0 0 14px;text-wrap:balance}
+h2{font-size:clamp(26px,3vw,34px);line-height:1.1;letter-spacing:-.02em;font-weight:800;margin:0 0 10px;text-wrap:balance;border-top:6px solid var(--c,var(--ink));padding-top:12px;max-width:none}
+h3{font-size:19px;margin:20px 0 6px;font-weight:700}
+p{margin:0 0 12px;max-width:72ch}
+a{color:var(--bl)}
+code,.mono{font:14px/1.5 "JetBrains Mono",ui-monospace,monospace;overflow-wrap:anywhere}
+.lede{font-size:19px;max-width:70ch}
+.top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:32px;align-items:end}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(8em,1fr));gap:14px}
+.fact{border-top:5px solid var(--c);padding-top:8px}
+.fact b{display:block;font-size:28px;font-weight:800;line-height:1.1}
+.fact span{font-size:14px;color:var(--mute)}
+.nav{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:22px;font-weight:500}
+.nav a{color:var(--ink);text-decoration:none;border-bottom:2px solid var(--rule)}
+.nav a:hover{border-color:var(--ink)}
+.map{overflow-x:auto;margin-top:24px}
+.map svg{display:block;width:100%;min-width:1080px;height:auto}
+svg text{font-family:Figtree,system-ui,sans-serif;fill:currentColor;paint-order:stroke;stroke:var(--bg);stroke-width:5px}
+figcaption{font-size:14px;color:var(--mute);margin-top:8px;max-width:90ch}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px)}
+ol.steps{list-style:none;padding:0;margin:0;counter-reset:s}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:2.6em minmax(0,1fr);gap:4px 10px;padding:10px 0;border-top:1px solid var(--rule)}
+ol.steps li::before{content:counter(s);font-weight:800;font-size:22px;line-height:1.2;color:var(--c)}
+ol.steps b{display:block}
+ol.steps span{grid-column:2;color:var(--mute);font-size:15px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-weight:700;border-bottom:2px solid var(--ink);padding:8px 10px 8px 0;vertical-align:bottom}
+td{border-bottom:1px solid var(--rule);padding:9px 10px 9px 0;vertical-align:top}
+td:first-child{font-weight:700;white-space:nowrap}
+.dot{display:inline-block;width:.8em;height:.8em;border-radius:50%;background:var(--c);margin-right:6px;vertical-align:-1px}
+.life{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:16px 0 8px}
+.life div{border-top:8px solid var(--c);padding:10px 12px 0 0}
+.life b{display:block;font-size:20px;font-weight:800}
+.life span{font-size:14px;color:var(--mute)}
+.side{display:flex;flex-wrap:wrap;gap:8px 24px;font-size:15px;color:var(--mute)}
+.panel{background:var(--panel);padding:16px 18px;border-radius:6px}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:18px 32px;margin-top:10px}
+.rules div{border-left:4px solid var(--c);padding-left:12px}
+.rules b{display:block}
+.cmd{position:relative}
+.cmd pre{background:var(--panel);padding:16px 18px;margin:0;border-radius:6px;overflow-x:auto;font:14px/1.7 "JetBrains Mono",ui-monospace,monospace}
+.cmd button{position:absolute;top:8px;right:8px;font:600 14px Figtree,sans-serif;min-height:36px;padding:0 14px;border:1px solid var(--rule);border-radius:4px;background:var(--bg);color:var(--ink);cursor:pointer}
+.cmd button:focus-visible,.nav a:focus-visible{outline:3px solid var(--bl);outline-offset:2px}
+.c-d{--c:var(--amber)}.c-b{--c:var(--blue)}.c-r{--c:var(--red)}.c-g{--c:var(--green)}.c-k{--c:var(--ink)}
+.ft{font-size:14px;color:var(--mute)}
+@media(max-width:900px){.top,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.life{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:16px}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{border:0;padding:2px 0;white-space:normal}.stack td::before{content:attr(data-l) ": ";font-weight:400;color:var(--mute)}.stack td:first-child::before{content:none}}
+
+ul,ol{padding-left:1.3em;margin:0 0 14px;max-width:72ch}li{margin:4px 0}
+.scroll{overflow-x:auto;margin:8px 0 18px}table{border-collapse:collapse;width:100%;max-width:1000px}
+th,td{text-align:left;vertical-align:top;padding:8px 14px 8px 0;border-top:1px solid var(--rule)}th{font-weight:700}
+td:first-child{white-space:nowrap}
+figure{margin:18px 0 24px}figure img,p img{display:block;max-width:min(100%,1100px);height:auto;border-radius:6px}figcaption{margin-top:8px;color:var(--mute);font-size:14px}
+.note{border-left:4px solid var(--amber);padding:4px 0 4px 14px}
+.check{list-style:none;padding:0}.check li{margin:0;border-top:1px solid var(--rule)}.check label{display:flex;gap:12px;padding:10px 0;cursor:pointer}
+.check input{width:20px;height:20px;flex:none;margin:2px 0 0;accent-color:var(--green)}.check input:checked+span{color:var(--mute);text-decoration:line-through}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(18em,1fr));gap:20px 32px;margin:12px 0}
+.card{border-top:5px solid var(--c,var(--ink));padding-top:10px}.card h3{margin-top:0}
+.c-b{--c:var(--blue)}.c-d{--c:var(--amber)}.c-g{--c:var(--green)}.c-r{--c:var(--red)}
+@media print{.nav{display:none}body{font-size:12px}}
+</style></head><body>
+<!-- Made from Reaper.md by reaper-tools/tools/md_guide.py. Change the Markdown, then run it again. -->
+<header class="band"><div class="wrap"><h1>Audio Center: working with REAPER</h1><p>Mark a region in REAPER, name it, press <b>Send</b>. It becomes a sound or a piece of music in Unity, with its variations, layers, loop and levels in place. Change it and send again: the same clip is replaced, and nothing in the game that uses it breaks.</p>
+<figure><img src="images/reaper-session.png" alt="A REAPER session with named regions for footsteps, a door, a click, ambience and music" loading="lazy"><figcaption>A REAPER session with named regions for footsteps, a door, a click, ambience and music</figcaption></figure>
+<p>It works on plain REAPER, with no extensions to install.</p>
+<p class="note"><b>Tested</b> in REAPER 7.86 on a Mac with Unity 6000.6. <b>Not tested on Windows yet.</b> If you try it there, please <a href="https://github.com/GalAzu/AudioCenter/issues/new/choose">tell us how it went</a>.</p>
+<nav class="nav" aria-label="Sections"><a href="#connect">Connect</a><a href="#your-first-sounds">Your first sounds</a><a href="#the-panel">The panel</a><a href="#names">Names</a><a href="#layered-sounds">Layered sounds</a><a href="#music">Music</a><a href="#back-in-unity">Back in Unity</a><a href="#every-action">Every action</a><a href="#when-something-is-wrong">When something is wrong</a><a href="#good-to-know">Good to know</a></nav></div></header>
+<section class="band" id="connect"><div class="wrap"><h2>Connect</h2>
+<p>You do this once.</p>
+<ol><li>In Unity, choose <b>Tools &gt; Audio Center &gt; Open Audio Center</b>, open the <b>Reaper</b> tab and press <b>Connect REAPER</b>. This copies the scripts into REAPER. If you agree, it also adds one line to REAPER's startup script, so that REAPER listens for Unity whenever it is open.</li><li>Restart REAPER.</li><li>In REAPER, open the action list (press <b>?</b>), search for <code>Audio Center</code> and run <b>Audio Center - Panel</b>.</li></ol>
+<p>If the actions are not in the list, choose <b>New action &gt; Load ReaScript</b>, go to <code>Scripts/AudioCenter</code> in REAPER's resource folder, and load the files that start with <code>Audio Center</code>.</p>
+<p>For a portable REAPER, press <b>Choose folder</b> in Unity first.</p>
+<p><b>With ReaPack:</b> import <code>https://raw.githubusercontent.com/GalAzu/AudioCenter/main/index.xml</code>. You still need to press Connect once in each Unity project, so that REAPER knows about it.</p>
+</div></section><section class="band" id="your-first-sounds"><div class="wrap"><h2>Your first sounds</h2>
+<p>From an empty session to sounds in Unity. Keep Unity open while you do it.</p>
+<p><b>1. Save the session.</b> Keep it outside Unity's <code>Assets</code> folder. Unity remembers where it is, so it can bring you back.</p>
+<p><b>2. Add tracks.</b> In the panel, press <b>Tools &gt; Set up tracks for game audio</b>. You get one coloured track for each bus in Unity, and a Music folder with a track for each layer. You can also skip this and use your own tracks.</p>
+<p><b>3. Make the sounds.</b> Place four footsteps on the Effects track, with a gap between them. Edit, process and layer them as you like. What you hear is what gets sent, with every plug-in on the track and the master.</p>
+<p><b>4. Make regions.</b> Select the four items and press <b>Regions</b> in the panel. Type <code>step_grass</code>. You get <code>step_grass_01</code> to <code>step_grass_04</code>. Items that touch or overlap share one region.</p>
+<p><b>5. Check.</b> Press <b>Check</b>. It finds cut tails, empty regions, double names and loops that drift off the beat.</p>
+<figure><img src="images/reaper-panel-new.png" alt="The panel with eight new regions" loading="lazy"><figcaption>The panel with eight new regions</figcaption></figure>
+<p><b>6. Send.</b> Press <b>Send changed</b>. The first time, it asks which Unity project this session belongs to.</p>
+<p><b>7. Listen in Unity.</b> The sounds appear in the <b>Reaper</b> tab, under Arrivals. The four footsteps are now one sound called <i>Step grass</i>, with four variations and its level already set.</p>
+<figure><img src="images/reaper-arrivals.png" alt="Arrivals in Unity: music with two layers, ambience, a click, a door and four footsteps" loading="lazy"><figcaption>Arrivals in Unity: music with two layers, ambience, a click, a door and four footsteps</figcaption></figure>
+<p><b>8. Change something.</b> Go back to REAPER, edit the second footstep and press <b>Send changed</b> again. Only that one is sent, and it replaces the old file.</p>
+</div></section><section class="band" id="the-panel"><div class="wrap"><h2>The panel</h2>
+<figure><img src="images/reaper-panel.png" alt="The panel after a few edits" loading="lazy"><figcaption>The panel after a few edits</figcaption></figure>
+<p>The panel lists every region in the session. The colour on the left is the kind of sound, and the word on the right says where it stands:</p>
+<div class="scroll"><table><tbody><tr><td><b>New</b></td><td>Unity doesn't have it yet</td></tr><tr><td><b>Changed</b></td><td>The region, an item, a plug-in or a level changed since you sent it</td></tr><tr><td><b>In Unity</b></td><td>Unity has this version</td></tr><tr><td><b>Look</b></td><td>Something needs fixing. Hold the mouse over the row to read what</td></tr></tbody></table></div>
+<ul><li><b>Click</b> a row to pick it. <b>Cmd</b> or <b>Ctrl</b> adds to the pick, <b>Shift</b> takes a range. Send and the tools then work on those rows only.</li><li><b>▶</b> plays the region. <b>Double-click</b> zooms to it.</li><li><b>Right-click</b> to send, rename or show one region.</li><li>Click the <b>project name</b> at the top to send to another Unity project.</li><li><b>Tools &gt; Dock this panel</b> puts it in REAPER's docker.</li></ul>
+</div></section><section class="band" id="names"><div class="wrap"><h2>Names</h2>
+<p>The name of a region decides what it becomes:</p>
+<div class="scroll"><table><thead><tr><th>Region</th><th>Becomes</th></tr></thead><tbody><tr><td><code>step_grass_01</code>, <code>step_grass_02</code></td><td>One sound with two variations</td></tr><tr><td><code>ui_click</code></td><td>A sound on the UI bus</td></tr><tr><td><code>vo_guard_hello</code></td><td>A line of speech</td></tr><tr><td><code>amb_forest</code></td><td>An ambience loop</td></tr><tr><td><code>mus_battle</code></td><td>Music, with the tempo and time signature of the session</td></tr><tr><td>Anything else</td><td>A sound effect</td></tr></tbody></table></div>
+<p>Each kind gets its own loudness on the way out, so footsteps match footsteps and clicks match clicks. Change the targets in Unity, in the <b>Reaper</b> tab under <b>Levels for each kind of sound</b>. The whole team shares them.</p>
+<figure><img src="images/reaper.png" alt="Levels and names in the Reaper tab" loading="lazy"><figcaption>Levels and names in the Reaper tab</figcaption></figure>
+<p>If Unity already has a sound with that name, the region joins it instead of making a second one.</p>
+</div></section><section class="band" id="layered-sounds"><div class="wrap"><h2>Layered sounds</h2>
+<p>Put the parts of an effect on tracks or folders named <code>@swing</code>, <code>@metal</code> and <code>@tail</code>. A region over them, <code>sword_01</code>, sends each part as its own file, and Unity plays them together.</p>
+<ul><li>Make more regions, <code>sword_02</code> and <code>sword_03</code>, and every layer gets three variations. Unity picks each layer separately, so 3 + 3 + 3 files give 27 different swords.</li><li>The first layer, from the top of the track list, becomes the main clips of the sound. The others become its layers.</li><li>Anything in the region that is not on an <code>@</code> track is left out. The panel warns you about it.</li><li>Layers are not matched to a loudness, because that would change the balance between them.</li></ul>
+</div></section><section class="band" id="music"><div class="wrap"><h2>Music</h2>
+<ol><li>Set the tempo of the session.</li><li>Put each layer on its own track or folder, named <code>@drums</code>, <code>@bass</code> and so on.</li><li>Make one region over the whole piece and name it <code>mus_battle</code>. End it exactly on a bar.</li><li>Is there an intro? Put the cursor where the loop begins and choose <b>Tools &gt; Add loop marker at cursor</b>. What comes before it plays once.</li><li>Put the cursor on good moments to leave the music and choose <b>Tools &gt; Add exit cue at cursor</b>. In Unity, set the next track to enter on <b>Next Cue</b> and it waits for one of them.</li><li>Send.</li></ol>
+<p>In the session at the top of this page, <code>mus_battle</code> arrives as a four-second intro and a loop with two layers, Drums and Bass, at 120 bpm with one exit cue. How loud each layer is at each intensity is <a href="https://github.com/GalAzu/AudioCenter/blob/main/AudioCenter/Documentation~/Manual.md#music">set in Unity</a>.</p>
+<p>A region named <code>mus_battle@drums</code> sends only that layer, from the track or folder named <code>drums</code>.</p>
+</div></section><section class="band" id="back-in-unity"><div class="wrap"><h2>Back in Unity</h2>
+<p>Everything is in the <b>Reaper</b> tab.</p>
+<ul><li><b>Arrivals</b> shows each delivery and plays it. If you renamed a region, it offers to rename the sound as well.</li><li><b>Edit in REAPER</b> opens the session at that region. It is also on each sound, in its right-click menu and on music tracks.</li><li><b>Still silent</b> lists sounds that have no audio yet, and makes a named, empty region for each in REAPER. Use it when the programmer made the list of sounds first.</li><li><b>Play session</b> records what plays in the game, then lays it out in REAPER on one track for each bus. Use it to mix against real gameplay.</li></ul>
+</div></section><section class="band" id="every-action"><div class="wrap"><h2>Every action</h2>
+<p>All of them are in REAPER's action list, so you can give them shortcuts or toolbar buttons. Their names start with <b>Audio Center -</b>.</p>
+<div class="scroll"><table><thead><tr><th>Action</th><th>Does</th></tr></thead><tbody><tr><td><b>Panel</b></td><td>Lists the regions, shows what is new or changed, plays and sends them</td></tr><tr><td><b>Listen for Unity</b></td><td>Lets Unity open sessions and ask for sounds. It runs by itself if you agreed to that when connecting</td></tr><tr><td><b>Send changed regions to Unity</b></td><td>Sends what is new or changed</td></tr><tr><td><b>Send selected regions to Unity</b></td><td>Sends the selected regions, those in the time selection, or the one under the cursor</td></tr><tr><td><b>Send all regions to Unity</b></td><td>Sends everything again</td></tr><tr><td><b>Create regions from selected items</b></td><td>One named region for each group of touching items, numbered if there are several</td></tr><tr><td><b>Number selected regions as variations</b></td><td><code>door</code>, <code>door</code>, <code>door</code> becomes <code>door_01</code>, <code>door_02</code>, <code>door_03</code></td></tr><tr><td><b>Rename regions</b></td><td>Finds and replaces text, and adds text before or after. Numbers and layers stay in place</td></tr><tr><td><b>Check regions</b></td><td>Lists what would cause trouble in Unity</td></tr><tr><td><b>Add loop marker at cursor</b></td><td>Marks where the loop of a music region begins</td></tr><tr><td><b>Add exit cue at cursor</b></td><td>Marks a good moment to leave the music</td></tr><tr><td><b>Set up tracks for game audio</b></td><td>Adds tracks that match the buses in Unity. Your own tracks stay as they are</td></tr><tr><td><b>Choose Unity project</b></td><td>Changes where this session sends to</td></tr></tbody></table></div>
+</div></section><section class="band" id="when-something-is-wrong"><div class="wrap"><h2>When something is wrong</h2>
+<div class="scroll"><table><thead><tr><th>You see</th><th>Try</th></tr></thead><tbody><tr><td>Nothing arrives in Unity</td><td>Keep Unity open, and look at the project name at the top of the panel. It must be the project you have open</td></tr><tr><td>The panel says <b>No Unity project yet</b></td><td>Press <b>Connect REAPER</b> in the Unity project, then click the top of the panel</td></tr><tr><td><i>was not sent, because it is silent</i></td><td>A track is muted, or the audio files are missing. The old version in Unity is kept</td></tr><tr><td><i>A track is soloed</i></td><td>Only that track would be heard in Unity. Turn solo off, unless you mean it</td></tr><tr><td><i>cuts off the last … of an item</i></td><td>The region ends before the sound does. Make it longer</td></tr><tr><td><i>loops after 7.93 bars</i></td><td>The music region does not end on a bar, so changes would drift off the beat</td></tr><tr><td><i>has items outside its "@" tracks</i></td><td>Move them to an <code>@</code> track, or they are left out</td></tr><tr><td><b>Edit in REAPER</b> opens the session but not the region</td><td>REAPER isn't listening. Run <b>Audio Center - Listen for Unity</b></td></tr><tr><td><b>Update the scripts</b> shows in the Reaper tab</td><td>Audio Center in Unity is newer than its scripts in REAPER. Press it, then restart REAPER</td></tr></tbody></table></div>
+</div></section><section class="band" id="good-to-know"><div class="wrap"><h2>Good to know</h2>
+<ul><li>Your render settings are saved before each send and put back after it.</li><li>Volume, pitch, limits and distance set in Unity are kept when you send again. Tempo and cues change only if they changed in REAPER.</li><li>You can switch to Unity while REAPER is still sending. Only one send runs at a time.</li><li>You can send while the game plays in the Editor. A loop starts again with its new audio, music comes back in time, and a short sound that was playing ends.</li><li>Some plug-ins change their own settings as they play. Their regions show <b>Changed</b> once more after a send, then Audio Center learns which plug-ins do this. From then on it watches only the controls of those plug-ins. If you load another file or sample inside one, use <b>Send selected regions to Unity</b>.</li><li>Clips arrive as 24-bit WAV in <code>Assets/AudioCenter/Reaper</code>. Move or rename them as you like. Use Git LFS for them if you use Git.</li><li>Deleting a region in REAPER deletes nothing in Unity.</li><li>If a delivery cannot be brought in, its files are kept in <code>Library/AudioCenter/Failed</code>.</li><li>REAPER and Unity must be on the same computer.</li><li>For variation, try Unity first: <a href="https://github.com/GalAzu/AudioCenter/blob/main/AudioCenter/Documentation~/Manual.md">random pitch, volume, filter and more</a> on each play cost no extra files.</li></ul></div></section>
+<script>document.querySelectorAll('.check').forEach((u,n)=>[...u.children].forEach((l,i)=>{const k=location.pathname+'#'+n+'-'+i,c=document.createElement('input'),a=document.createElement('label'),s=document.createElement('span');c.type='checkbox';try{c.checked=localStorage[k]==1}catch{}c.onchange=()=>{try{localStorage[k]=+c.checked}catch{}};s.append(...l.childNodes);a.append(c,s);l.append(a)}));</script></body></html>
