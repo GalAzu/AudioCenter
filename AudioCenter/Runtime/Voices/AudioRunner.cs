@@ -10,6 +10,11 @@ namespace AudioCenter
         const float StealFade = 0.015f;
         const int FadeHeadroom = 16;
         const int RecordCapacity = 512;
+        const int MaxWaiting = 128;
+        const float WaitingFloor = 0.001f;  // -60 dB. A loop nobody could hear does not need a voice.
+        const float SwapMargin = 1.4f;      // A waiting loop must be 3 dB louder to take a voice, so two never flicker.
+        const double SwapInterval = 0.1;
+        const double ShortestStay = 0.3;    // Seconds a loop stays as it is, so a busy moment does not chop it up.
 
         sealed class ActiveState { public MixState state; public int holds; public float weight; }
 
@@ -37,7 +42,8 @@ namespace AudioCenter
 
         Transform listener;
         bool requestedPause, pausedNow, anySolo;
-        double nextListenerSearch;
+        double nextListenerSearch, nextSwap;
+        bool warnedWaiting;
         int created, occlusionCursor;
 
         // Random.value can return exactly 1.
@@ -73,7 +79,8 @@ namespace AudioCenter
                 return Refuse(sound, state, PlayResult.NoClip);
             }
             if (pausedNow && PausesWithGame(bus) && !sound.loop) return Refuse(sound, state, PlayResult.GamePaused);
-            if (now - state.lastPlay < sound.cooldown) return Refuse(sound, state, PlayResult.Cooldown);
+            // The cooldown stops identical hits in one frame. Ten torches that start together are ten places.
+            if (!(sound.loop && options.follow != null) && now - state.lastPlay < sound.cooldown) return Refuse(sound, state, PlayResult.Cooldown);
             if (sound.probability < 1f && Roll() >= sound.probability)
                 return Refuse(sound, state, PlayResult.Probability);
 
@@ -93,27 +100,39 @@ namespace AudioCenter
             if (parts == 0)
                 return Refuse(sound, state, sound.clips.Count > 0 || sound.layers.Count == 0 ? PlayResult.NoClip : PlayResult.Probability);
 
-            bool stole = false;
-            if (sound.maxInstances > 0 && state.playing >= sound.maxInstances)
+            bool stole = false, wait = false;
+            if (CopiesFull(sound))
             {
                 if (sound.whenFull == LimitAction.RejectNew) return Refuse(sound, state, PlayResult.InstanceLimit);
-                FindVictim(sound, null, sound.whenFull, (int)sound.priority)?.Stop(StealFade);
+                var copy = FindVictim(sound, null, sound.whenFull, (int)sound.priority);
+                // Played again on the same object, the new loop replaces the old one.
+                bool replace = copy != null && options.follow != null && copy.Target == options.follow;
+                if (replace || copy != null && !WaitsForCopies(copy)) copy.Stop(StealFade);
+                else GiveUp(copy);
                 stole = true;
             }
-            var limited = FullBus(bus);
+            // A copy that gave way is in the same bus, so it made room there too.
+            var limited = stole ? null : FullBus(bus);
             if (limited != null)
             {
                 var victim = FindVictim(null, limited, LimitAction.StealQuietest, (int)sound.priority);
-                if (victim == null) return Refuse(sound, state, PlayResult.BusLimit);
-                victim.Stop(StealFade);
-                stole = true;
+                if (victim == null && !sound.loop) return Refuse(sound, state, PlayResult.BusLimit);
+                wait = victim == null;
+                GiveUp(victim);
+                stole = !wait;
             }
-            if (PlayingCount() >= Settings.maxVoices)
+            if (!wait && PlayingCount() >= Settings.maxVoices)
             {
                 var victim = FindVictim(null, null, LimitAction.StealQuietest, (int)sound.priority);
-                if (victim == null) return Refuse(sound, state, PlayResult.NoFreeVoice);
-                victim.Stop(StealFade);
-                stole = true;
+                if (victim == null && !sound.loop) return Refuse(sound, state, PlayResult.NoFreeVoice);
+                wait = victim == null;
+                GiveUp(victim);
+                stole |= !wait;
+            }
+            if (wait)
+            {
+                parts = DropOneShotLayers(parts);
+                if (parts == 0 || !RoomToWait()) return Refuse(sound, state, PlayResult.NoFreeVoice);
             }
 
             Voice voice = null;
@@ -121,16 +140,21 @@ namespace AudioCenter
             for (int i = 0; i < parts; i++)
             {
                 // Extra layers and repeats never steal. When voices run out they are simply left out.
-                if (i > 0 && PlayingCount() >= Settings.maxVoices) break;
+                if (i > 0 && !wait && PlayingCount() >= Settings.maxVoices) break;
                 var part = TakeVoice();
                 bool later = exact || plan[i].delay > 0f;
-                part.Begin(sound, bus, plan[i], options, ear, later ? start + plan[i].delay : 0.0, voice);
+                part.Begin(sound, bus, plan[i], options, ear, later ? start + plan[i].delay : 0.0, voice, wait);
                 voice ??= part;
                 Active.Add(part);
                 if (pausedNow && PausesWithGame(bus)) part.SetPaused(true, true);
             }
 
             state.lastPlay = now;
+            if (wait)
+            {
+                Record(sound, voice.Clip, PlayResult.Waiting);
+                return new SoundHandle(voice);
+            }
             state.plays++;
             CountVoices();
             state.peak = Mathf.Max(state.peak, state.playing);
@@ -155,6 +179,122 @@ namespace AudioCenter
             return kept;
         }
 
+        /// <summary>The start noise of a loop that cannot start now would come late, so it is left out.</summary>
+        int DropOneShotLayers(int count)
+        {
+            int kept = 0;
+            for (int i = 0; i < count; i++)
+                if (plan[i].layer == null || plan[i].layer.loop) plan[kept++] = plan[i];
+            return kept;
+        }
+
+        bool CopiesFull(SoundEvent sound) => sound.maxInstances > 0 && GetEvent(sound).playing >= sound.maxInstances;
+
+        /// <summary>Takes the voice away. A loop waits and comes back; a one-shot is over.</summary>
+        void GiveUp(Voice victim)
+        {
+            if (victim == null) return;
+            if (victim.CanWait && RoomToWait()) victim.Leave(StealFade);
+            else victim.Stop(StealFade);
+        }
+
+        /// <summary>
+        /// When there are too many copies, Steal Oldest means that a new loop replaces the old one. A loop on an object
+        /// belongs to that object, so it waits instead: the tenth car has an engine too.
+        /// </summary>
+        static bool WaitsForCopies(Voice v) => v.Target != null || v.Sound.whenFull != LimitAction.StealOldest;
+
+        bool RoomToWait()
+        {
+            int waiting = 0;
+            foreach (var v in Active) if (v.InUse && v.Lead == null && (v.Waiting || v.Leaving)) waiting++;
+            if (waiting < MaxWaiting) return true;
+            if (!warnedWaiting)
+                Debug.LogWarning($"Audio Center: {MaxWaiting} loops are waiting for a free voice, so new ones are dropped. " +
+                                 "Is a loop started again and again without being stopped?");
+            warnedWaiting = true;
+            return false;
+        }
+
+        // ---------- Loops that wait ----------
+
+        /// <summary>Gives a free voice to the waiting loop that deserves it most, one each frame.</summary>
+        void ReturnWaiting()
+        {
+            bool any = false;
+            foreach (var v in Active) if (v.InUse && v.Waiting) { any = true; break; }
+            if (!any) return;
+
+            CountVoices();
+            bool room = PlayingCount() < Settings.maxVoices;
+            double now = Time.unscaledTimeAsDouble;
+            bool swap = now >= nextSwap;
+            if (swap) nextSwap = now + SwapInterval;
+
+            Voice best = null, victim = null;
+            foreach (var v in Active)
+            {
+                if (!v.InUse || !v.Waiting || v.Paused || v.Heard && now - v.WaitingSince < ShortestStay) continue;
+                if (v.Lead != null)
+                {
+                    // A layer that was left out when its sound came back. It never takes a voice from another sound.
+                    if (room && !v.Lead.Waiting && !v.Lead.Stopping && v.Wanted > WaitingFloor && best == null) best = v;
+                    continue;
+                }
+                float wanted = v.GroupWanted;
+                if (wanted <= WaitingFloor || best != null && best.Lead == null && !Beats(v, wanted, best, best.GroupWanted)) continue;
+                bool copies = CopiesFull(v.Sound);
+                var bus = copies ? null : FullBus(v.Bus);
+                Voice gives = null;
+                if (copies || bus != null || !room)
+                {
+                    if (!swap || copies && v.Sound.whenFull == LimitAction.RejectNew) continue;
+                    gives = FindWeaker(v, wanted, copies ? v.Sound : null, bus);
+                    if (gives == null) continue;
+                }
+                best = v;
+                victim = gives;
+            }
+            if (best == null) return;
+
+            bool first = !best.Heard;
+            best.Return();
+            GiveUp(victim);
+            foreach (var v in Active)
+                if (v.InUse && v.Waiting && v.Lead == best && PlayingCount() < Settings.maxVoices) v.Return();
+            CountVoices();
+            if (best.Lead != null) return;
+            var state = GetEvent(best.Sound);
+            state.peak = Mathf.Max(state.peak, state.playing);
+            PeakVoices = Mathf.Max(PeakVoices, PlayingCount());
+            if (!first) return;
+            state.plays++;
+            if (!string.IsNullOrEmpty(best.Sound.caption)) GameAudio.RaiseCaption(best.Sound, best);
+        }
+
+        static bool Beats(Voice a, float aWanted, Voice b, float bWanted)
+        {
+            int pa = (int)a.Sound.priority, pb = (int)b.Sound.priority;
+            return pa != pb ? pa < pb : aWanted > bWanted;
+        }
+
+        /// <summary>The voice that matters least, if it clearly matters less than this waiting loop.</summary>
+        Voice FindWeaker(Voice loop, float wanted, SoundEvent copiesOf, AudioBus bus)
+        {
+            Voice weakest = null;
+            foreach (var v in Active)
+            {
+                if (!v.InUse || v.Stopping || v.Waiting || v.Lead != null) continue;
+                if (copiesOf != null && (v.Sound != copiesOf || !WaitsForCopies(v))) continue;
+                if (bus != null && (v.Bus == null || !v.Bus.IsInside(bus))) continue;
+                int p = (int)v.Sound.priority, own = (int)loop.Sound.priority;
+                // A one-shot of the same importance ends by itself, so it may finish.
+                if (p < own || p == own && (!v.CanWait || Time.unscaledTimeAsDouble - v.StartedAt < ShortestStay || v.GroupWanted * SwapMargin >= wanted)) continue;
+                if (weakest == null || Beats(weakest, weakest.GroupWanted, v, v.GroupWanted)) weakest = v;
+            }
+            return weakest;
+        }
+
         SoundHandle Refuse(SoundEvent sound, EventState state, PlayResult reason)
         {
             state.refused++;
@@ -169,11 +309,13 @@ namespace AudioCenter
         Voice TakeVoice()
         {
             if (free.Count > 0) return free.Pop();
-            if (created < Settings.maxVoices + FadeHeadroom) return CreateVoice();
+            int waiting = 0;
+            foreach (var v in Active) if (v.Waiting) waiting++;
+            if (created - waiting < Settings.maxVoices + FadeHeadroom) return CreateVoice();
             // Every spare voice is in a short steal fade. Cut the oldest one.
             for (int i = 0; i < Active.Count; i++)
             {
-                if (!Active[i].Stopping) continue;
+                if (!Active[i].Stopping || Active[i].Leaving) continue;
                 var voice = Active[i];
                 voice.End();
                 Active.RemoveAt(i);
@@ -188,7 +330,7 @@ namespace AudioCenter
             Voice best = null;
             foreach (var v in Active)
             {
-                if (!v.InUse || v.Stopping || v.Lead != null) continue;
+                if (!v.InUse || v.Stopping || v.Waiting || v.Lead != null) continue;
                 if (sound != null && v.Sound != sound) continue;
                 if (bus != null && (v.Bus == null || !v.Bus.IsInside(bus))) continue;
                 int p = (int)v.Sound.priority;
@@ -214,10 +356,10 @@ namespace AudioCenter
             return null;
         }
 
-        int PlayingCount()
+        public int PlayingCount()
         {
             int count = 0;
-            foreach (var v in Active) if (v.InUse && !v.Stopping) count++;
+            foreach (var v in Active) if (v.InUse && !v.Stopping && !v.Waiting) count++;
             return count;
         }
 
@@ -228,7 +370,7 @@ namespace AudioCenter
             foreach (var v in Active)
             {
                 // Layers and repeats belong to one sound, so limits count them once.
-                if (!v.InUse || v.Stopping || v.Lead != null) continue;
+                if (!v.InUse || v.Stopping || v.Waiting || v.Lead != null) continue;
                 GetEvent(v.Sound).playing++;
                 var bus = v.Bus;
                 for (int depth = 0; bus != null && depth < 16; depth++, bus = bus.parent) GetBus(bus).voices++;
@@ -251,7 +393,7 @@ namespace AudioCenter
         public int CountPlaying(SoundEvent sound)
         {
             int count = 0;
-            foreach (var v in Active) if (v.InUse && !v.Stopping && v.Lead == null && v.Sound == sound) count++;
+            foreach (var v in Active) if (v.InUse && !v.Stopping && !v.Waiting && v.Lead == null && v.Sound == sound) count++;
             return count;
         }
 
@@ -274,6 +416,7 @@ namespace AudioCenter
                 Active.RemoveAt(i);
                 free.Push(voice);
             }
+            ReturnWaiting();
             Music.Tick(dt);
             Dialogue.Tick();
             if (Metering) UpdateMeters(dt);
@@ -313,7 +456,7 @@ namespace AudioCenter
             foreach (var b in Buses) b.peak = Mathf.Max(0f, b.peak - dt * 1.6f);
             foreach (var v in Active)
             {
-                if (!v.InUse) continue;
+                if (!v.InUse || v.Waiting) { v.Peak = 0f; continue; }
                 v.Peak = Mathf.Max(ReadPeak(v.Source), v.Peak - dt * 2f);
                 AddPeak(v.Bus, v.Peak);
             }

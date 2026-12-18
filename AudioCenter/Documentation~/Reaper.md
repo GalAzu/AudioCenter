@@ -155,7 +155,9 @@ All of them are in REAPER's action list, so you can give them shortcuts or toolb
 
 - Your render settings are saved before each send and put back after it.
 - Volume, pitch, limits and distance set in Unity are kept when you send again. Tempo and cues change only if they changed in REAPER.
-- You can switch to Unity while REAPER is still sending.
+- You can switch to Unity while REAPER is still sending. Only one send runs at a time.
+- You can send while the game plays in the Editor. A loop starts again with its new audio, music comes back in time, and a short sound that was playing ends.
+- Some plug-ins change their own settings as they play. Their regions show **Changed** once more after a send, then Audio Center learns which plug-ins do this. From then on it watches only the controls of those plug-ins. If you load another file or sample inside one, use **Send selected regions to Unity**.
 - Clips arrive as 24-bit WAV in `Assets/AudioCenter/Reaper`. Move or rename them as you like. Use Git LFS for them if you use Git.
 - Deleting a region in REAPER deletes nothing in Unity.
 - If a delivery cannot be brought in, its files are kept in `Library/AudioCenter/Failed`.

@@ -146,6 +146,8 @@ Put **Audio Center Listener** on the object that has your Audio Listener. It is 
 - Sounds placed in the world should be mono. They use half the memory.
 - **Sound Bank** with the **Sound Bank Loader** component loads a level's sounds when needed and releases them afterwards. Turn off **Preload Audio Data** on those clips.
 - When every voice is busy, a more important sound takes the place of a less important one. Set this with **Priority**.
+- A loop that loses its voice isn't gone. It waits in silence, and fades back in when a voice is free or the player comes nearer. The **Live** tab shows it as *waiting for a voice*. Short sounds that lose their voice end there.
+- The same goes for a loop on an object that has **too many copies**: the nearest ones are heard, the others wait.
 
 ## Code
 
@@ -168,6 +170,8 @@ GameAudio.Paused = true;
 GameAudio.SetBusVolume(musicBus, 0.8f);
 GameAudio.Dialogue.Say(line, DialogueMode.Interrupt);
 ```
+
+`engine.IsWaiting` tells you that a loop has no voice right now.
 
 A `SoundHandle` is always safe to use. Once its sound ends, calls on it do nothing, even if the voice is now playing something else.
 

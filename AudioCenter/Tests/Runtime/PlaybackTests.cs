@@ -118,6 +118,187 @@ namespace AudioCenter.Tests
             foreach (var h in handles) Assert.IsTrue(h.IsPlaying);
         }
 
+        static SoundEvent Loop(SoundPriority priority = SoundPriority.Normal)
+        {
+            var s = Sound(2f);
+            s.loop = true;
+            s.maxInstances = 0;
+            s.priority = priority;
+            return s;
+        }
+
+        [UnityTest] public IEnumerator LoopComesBackAfterABusyMoment()
+        {
+            int max = GameAudioMax();
+            var loop = Loop();
+            loop.volumeDb = new Vector2(-20f, -20f);
+            var h = loop.Play();
+            yield return new WaitForSecondsRealtime(0.2f);
+            var shot = Sound(0.6f); shot.maxInstances = 0;
+            for (int i = 0; i < max; i++) shot.Play();
+            yield return new WaitForSecondsRealtime(0.15f);
+            Assert.IsTrue(h.IsWaiting);
+            Assert.IsTrue(h.IsPlaying, "The handle must stay usable");
+            Assert.AreEqual(0, GameAudio.CountPlaying(loop));
+            h.SetVolume(0.5f);
+            yield return new WaitForSecondsRealtime(1.1f);
+            Assert.IsFalse(h.IsWaiting);
+            var v = Voice(h);
+            Assert.IsTrue(v.Source.isPlaying);
+            Assert.AreEqual(0.05f, v.Gain, 0.002f);
+            // It kept moving in silence: 1.45 s into a 2 s clip, and not near the place where it was cut.
+            Assert.That(v.Source.time, Is.InRange(1.0f, 1.95f));
+            h.Stop(0f);
+            Assert.IsFalse(h.IsPlaying);
+        }
+
+        [UnityTest] public IEnumerator LoopWithNoFreeVoiceStartsLater()
+        {
+            int max = GameAudioMax();
+            var vital = Sound(5f); vital.priority = SoundPriority.Critical; vital.maxInstances = 0;
+            var handles = new SoundHandle[max];
+            for (int i = 0; i < max; i++) handles[i] = vital.Play();
+            var loop = Loop(); loop.randomStart = 1f;
+            var h = loop.Play();
+            var stopped = loop.Play();
+            Assert.IsTrue(h.IsWaiting);
+            stopped.Stop();
+            Assert.IsFalse(stopped.IsPlaying, "A waiting loop can be stopped");
+            handles[0].Stop(0f);
+            yield return null; yield return null; yield return null;
+            Assert.IsFalse(h.IsWaiting);
+            Assert.IsTrue(Voice(h).Source.isPlaying);
+            Assert.AreEqual(1, GameAudio.CountPlaying(loop));
+        }
+
+        [UnityTest] public IEnumerator NearestLoopsAreHeardAndDoNotFlicker()
+        {
+            var torch = Loop(); torch.maxInstances = 3; torch.space = SpaceMode.World3D;
+            torch.minDistance = 1f; torch.maxDistance = 100f; torch.cooldown = 0.03f;
+            var torches = new GameObject[8];
+            for (int i = 0; i < torches.Length; i++)
+            {
+                torches[i] = new GameObject("torch");
+                torches[i].transform.position = new Vector3(i * 8f, 0f, 2f);
+                torches[i].AddComponent<SoundEmitter>().Sound = torch;
+            }
+            yield return new WaitForSecondsRealtime(2f);
+            var heard = new SoundHandle[8];
+            for (int i = 0; i < 8; i++)
+            {
+                heard[i] = torches[i].GetComponent<SoundEmitter>().Handle;
+                Assert.IsTrue(heard[i].IsPlaying);
+                Assert.AreEqual(i > 2, heard[i].IsWaiting, "torch " + i);
+            }
+            double since = Voice(heard[0]).StartedAt;
+            yield return new WaitForSecondsRealtime(0.6f);
+            Assert.AreEqual(since, Voice(heard[0]).StartedAt);
+            Assert.AreEqual(3, GameAudio.CountPlaying(torch));
+
+            ear.transform.position = new Vector3(56f, 0f, 0f);
+            yield return new WaitForSecondsRealtime(1.5f);
+            for (int i = 0; i < 8; i++) Assert.AreEqual(i < 5, heard[i].IsWaiting, "after walking, torch " + i);
+
+            Object.Destroy(torches[0]);
+            yield return null; yield return null;
+            Assert.IsFalse(heard[0].IsPlaying, "A waiting loop ends with its object");
+            foreach (var t in torches) Object.Destroy(t);
+        }
+
+        [UnityTest] public IEnumerator ReplacedLoopStaysGone()
+        {
+            var s = Loop(); s.maxInstances = 1; s.fadeOut = 0f;
+            var old = s.Play();
+            var next = s.Play();
+            yield return new WaitForSecondsRealtime(0.1f);
+            Assert.IsFalse(old.IsPlaying);
+            next.Stop();
+            old = s.PlayAttached(ear.transform);
+            next = s.PlayAttached(ear.transform);
+            yield return new WaitForSecondsRealtime(0.1f);
+            Assert.IsFalse(old.IsPlaying, "Played again on the same object, so it was replaced");
+            Assert.IsTrue(next.IsPlaying);
+        }
+
+        [UnityTest] public IEnumerator WaitingLoopKeepsItsLayersAndThePause()
+        {
+            int max = GameAudioMax();
+            var loop = Loop();
+            var sustained = Layer(2f); sustained.loop = true;
+            var start = Layer(2f); start.loop = false;
+            loop.layers.Add(sustained);
+            loop.layers.Add(start);
+            var h = loop.Play();
+            Assert.AreEqual(3, VoicesOf(loop));
+            var vital = Sound(5f); vital.priority = SoundPriority.Critical; vital.maxInstances = 0;
+            var handles = new SoundHandle[max];
+            for (int i = 0; i < max; i++) handles[i] = vital.Play();
+            yield return new WaitForSecondsRealtime(0.2f);
+            Assert.IsTrue(h.IsWaiting);
+            Assert.AreEqual(2, VoicesOf(loop), "The start noise is over");
+            h.Pause();
+            foreach (var v in handles) v.Stop(0f);
+            yield return new WaitForSecondsRealtime(0.5f);
+            Assert.IsTrue(h.IsWaiting, "Paused by its owner");
+            h.Resume();
+            yield return new WaitForSecondsRealtime(0.2f);
+            Assert.IsFalse(h.IsWaiting);
+            int playing = 0;
+            foreach (var v in GameAudio.RunnerOrNull.Active) if (v.Sound == loop && v.Source.isPlaying) playing++;
+            Assert.AreEqual(2, playing);
+        }
+
+        [UnityTest] public IEnumerator ForgottenLoopsDoNotPileUp()
+        {
+            var loop = Loop();
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("loops are waiting"));
+            for (int i = 0; i < 400; i++) loop.Play();
+            yield return new WaitForSecondsRealtime(0.1f);
+            Assert.LessOrEqual(GameAudio.RunnerOrNull.Active.Count, GameAudio.RunnerOrNull.Settings.maxVoices + 130);
+        }
+
+#if UNITY_EDITOR
+        static void WriteWav(string path, float seconds)
+        {
+            int n = (int)(seconds * 44100);
+            using var w = new System.IO.BinaryWriter(System.IO.File.Create(path));
+            w.Write(System.Text.Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + n * 2);
+            w.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt ")); w.Write(16); w.Write((short)1); w.Write((short)1);
+            w.Write(44100); w.Write(88200); w.Write((short)2); w.Write((short)16);
+            w.Write(System.Text.Encoding.ASCII.GetBytes("data")); w.Write(n * 2);
+            for (int i = 0; i < n; i++) w.Write((short)(Mathf.Sin(i * 0.06f) * 6000f));
+        }
+
+        [UnityTest] public IEnumerator SendFromReaperDuringPlayKeepsLoopsAndMusicGoing()
+        {
+            const string path = "Assets/audio_center_test_tone.wav";
+            try
+            {
+                WriteWav(path, 3f);
+                UnityEditor.AssetDatabase.ImportAsset(path);
+                var clip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+                var loop = Loop();
+                loop.clips[0].clip = clip;
+                var h = loop.Play();
+                var track = Track(3f, 120f);
+                track.layers[0].clip = clip;
+                GameAudio.Music.Play(track);
+                yield return new WaitForSecondsRealtime(1f);
+                Assert.IsTrue(Voice(h).Source.isPlaying);
+                WriteWav(path, 1f);
+                UnityEditor.AssetDatabase.ImportAsset(path, UnityEditor.ImportAssetOptions.ForceUpdate);
+                yield return new WaitForSecondsRealtime(1f);
+                Assert.IsTrue(h.IsPlaying, "The loop is gone");
+                Assert.IsTrue(Voice(h).Source.isPlaying, "The loop is silent");
+                Assert.AreEqual(1f, Voice(h).Source.clip.length, 0.01f);
+                int music = 0;
+                foreach (var s in GameAudio.RunnerOrNull.GetComponentsInChildren<AudioSource>()) if (s.isPlaying && s.clip == clip) music++;
+                Assert.AreEqual(2, music, "The music is silent");
+            }
+            finally { UnityEditor.AssetDatabase.DeleteAsset(path); }
+        }
+#endif
+
         static int GameAudioMax() { GameAudio.StopAll(); _ = GameAudio.Listener; return GameAudio.RunnerOrNull.Settings.maxVoices; }
 
         [Test] public void CooldownAndProbabilityRefuse()

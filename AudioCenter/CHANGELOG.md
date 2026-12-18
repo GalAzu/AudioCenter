@@ -22,6 +22,11 @@ REAPER. Every action has now been run in REAPER 7.86 on a Mac, with real deliver
 
 Fixed:
 
+- A loop that lost its voice in a busy moment never came back. It now waits, and fades back in. `SoundHandle.IsWaiting` and the Live tab show it.
+- Sending from REAPER while the game played in the Editor silenced the loops and music that used the file.
+- A second send could start while the first was running.
+- An error during a send could leave REAPER's render settings changed.
+- Regions with plug-ins that change their own settings showed as changed forever.
 - Sounds were sent silent when another app was in front of REAPER, for example after switching to Unity during a send.
 - Every region showed as changed after a session was closed and opened again.
 - Set up tracks no longer adds an empty example region. It was sent to Unity as silent music.

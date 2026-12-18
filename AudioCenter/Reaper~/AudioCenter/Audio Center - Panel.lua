@@ -45,8 +45,8 @@ local function text(s, x, y, w, h, c, flags, font)
   gfx.drawstr(s, (flags or 0) | 4, (x + w) * scale, (y + h) * scale)
 end
 local function button(label, x, y, w, h, main)
-  local over = inside(x, y, w, h) and not M.busy
-  box(x, y, w, h, main and COLORS.accent or COLORS.card, M.busy and 0.4 or 1)
+  local over = inside(x, y, w, h) and not M.sending()
+  box(x, y, w, h, main and COLORS.accent or COLORS.card, M.sending() and 0.4 or 1)
   if over then box(x, y, w, h, { 1, 1, 1 }, 0.1) end
   text(label, x, y, w, h, main and COLORS.dark or COLORS.text, 1, main and 2 or 1)
   return over and mouse.hit
@@ -73,7 +73,7 @@ end
 
 -- Reads a few regions at a time so the panel never holds REAPER up.
 local function keep_scanning()
-  if M.busy or view.scan > #view.rows or R.time_precise() < view.wait then return end
+  if M.sending() or view.scan > #view.rows or R.time_precise() < view.wait then return end
   view.cache = view.cache or M.new_cache(view.proj)
   local till = R.time_precise() + 0.008
   while view.rows[view.scan] and R.time_precise() < till do
@@ -159,7 +159,7 @@ local function list(w, h)
     text(bad and "Look" or LABEL[r.status] or "…", w - 84, y, 74, ROW,
       bad and COLORS.warn or r.status == "sent" and COLORS.good or COLORS.cool, 2)
     box(0, y + ROW - 1, w, 1, COLORS.line)
-    if over and mouse.hit and not M.busy then
+    if over and mouse.hit and not M.sending() then
       if inside(6, y, 26, ROW) then go_to(r, true)
       elseif mouse.double then go_to(r, false) R.Main_OnCommand(40031, 0)
       else
@@ -175,7 +175,7 @@ local function list(w, h)
         end
       end
     end
-    if over and mouse.right and not M.busy then
+    if over and mouse.right and not M.sending() then
       if not picked[r.guid] then picked, anchor = { [r.guid] = true }, i end
       gfx.x, gfx.y = gfx.mouse_x, gfx.mouse_y
       local choice = gfx.showmenu("Send to Unity|Rename|Show in the session")
@@ -262,7 +262,7 @@ local function frame()
   mouse.double = mouse.hit and now - mouse.last < 0.35 and math.abs(gfx.mouse_y - mouse.last_y) < 6 * scale
   if mouse.hit then mouse.last, mouse.last_y = now, gfx.mouse_y end
   mouse.down, mouse.was_right = left, right
-  if not M.busy then rescan() keep_scanning() end
+  if not M.sending() then rescan() keep_scanning() end
   local w, h = gfx.w / scale, gfx.h / scale
   box(0, 0, w, h, COLORS.back)
   local hover = list(w, h)

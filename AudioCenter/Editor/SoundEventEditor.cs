@@ -256,7 +256,7 @@ namespace AudioCenter.Editing
             if (runner == null) return;
             Handles.color = RoomGUI.Warn;
             foreach (var v in runner.Active)
-                if (v.InUse && v.Sound == Sound)
+                if (v.InUse && !v.Waiting && v.Sound == Sound)
                     Handles.DrawSolidDisc(new Vector3(X(v.Distance), plot.yMax - plot.height * Level(v.Distance)), Vector3.forward, 4f);
         }
 

@@ -20,6 +20,7 @@ namespace AudioCenter
             public double refDsp, refBeat;          // Beat refBeat happens at time refDsp.
             public double fadeInAt, fadeInFor, endAt, fadeOutFor;
             public double introBeats, bodyBeats;
+            public int silentFrames;
 
             public double BeatRate(float speed) => speed / track.SecondsPerBeat;
             public double BeatAt(double dsp, float speed) => refBeat + (dsp - refDsp) * BeatRate(speed);
@@ -171,6 +172,7 @@ namespace AudioCenter
             deck.bodyStarted = deck.hasEnd = false;
             deck.refDsp = start;
             deck.refBeat = 0;
+            deck.silentFrames = 0;
             deck.fadeInAt = start;
             deck.fadeInFor = fadeIn;
             deck.introBeats = track.IntroSeconds / track.SecondsPerBeat;
@@ -234,6 +236,39 @@ namespace AudioCenter
             }
         }
 
+        /// <summary>
+        /// A file replaced by a send from REAPER, or a change of headphones, silences a layer. It comes back in time
+        /// with the music.
+        /// </summary>
+        void KeepPlaying(Deck deck, double now)
+        {
+            double start = deck.TimeOf(deck.introBeats, speed);
+            bool silent = false;
+            if (deck.bodyStarted && speed > 0f && now > start + Lead && !AudioListener.pause)
+                for (int i = 0; i < deck.track.layers.Count && !silent; i++) silent = IsCutOff(deck, i, (now - start) * speed);
+            if (!silent) { deck.silentFrames = 0; return; }
+            if (++deck.silentFrames < 3) return;
+            deck.silentFrames = -20;
+            deck.bodyBeats = deck.track.BodySeconds / deck.track.SecondsPerBeat;
+            double at = now + Lead;
+            for (int i = 0; i < deck.track.layers.Count; i++)
+            {
+                double seconds = (at - start) * speed;
+                if (!IsCutOff(deck, i, seconds)) continue;
+                var source = deck.layers[i];
+                source.Stop();
+                source.timeSamples = (int)((long)(seconds * source.clip.frequency) % source.clip.samples);
+                source.PlayScheduled(at);
+            }
+        }
+
+        static bool IsCutOff(Deck deck, int layer, double seconds)
+        {
+            var source = deck.layers[layer];
+            return source.clip != null && source.clip.samples > 0 && !source.isPlaying &&
+                   source.clip.loadState != AudioDataLoadState.Failed && (source.loop || seconds < source.clip.length - 0.1);
+        }
+
         void EndDeck(Deck deck, double at, float fade)
         {
             deck.hasEnd = true;
@@ -264,6 +299,7 @@ namespace AudioCenter
                 bool finished = !d.track.loop && now >= d.TimeOf(d.introBeats + d.bodyBeats, speed) + 0.05;
                 if (faded || finished) { Release(d); continue; }
                 UpdateGains(d, dt);
+                KeepPlaying(d, now);
             }
             if (!IsPlaying) return;
 

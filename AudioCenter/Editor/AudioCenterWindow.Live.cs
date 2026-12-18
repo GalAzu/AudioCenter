@@ -19,7 +19,7 @@ namespace AudioCenter.Editing
         {
             if (EditorApplication.isPaused || EditorApplication.timeSinceStartup < nextSample) return;
             nextSample = EditorApplication.timeSinceStartup + 0.1;
-            history[historyAt++ % HistoryLength] = runner.Active.Count;
+            history[historyAt++ % HistoryLength] = runner.PlayingCount();
         }
 
         void Live()
@@ -47,7 +47,10 @@ namespace AudioCenter.Editing
         void Voices(AudioRunner runner)
         {
             int max = runner.Settings.maxVoices;
-            using (RoomGUI.CardScope($"{runner.Active.Count} of {max} voices"))
+            int waiting = 0;
+            foreach (var v in runner.Active) if (v.InUse && v.Waiting && v.Lead == null) waiting++;
+            string title = $"{runner.PlayingCount()} of {max} voices" + (waiting > 0 ? $"   ·   {waiting} waiting" : "");
+            using (RoomGUI.CardScope(title))
             {
                 GUILayout.Label($"Most at once: {runner.PeakVoices}. Unity can play {AudioSettings.GetConfiguration().numRealVoices}.", RoomGUI.Note);
                 var r = GUILayoutUtility.GetRect(0, 54, GUILayout.ExpandWidth(true));
@@ -73,9 +76,9 @@ namespace AudioCenter.Editing
                     if (GUI.Button(new Rect(row.x + 8, row.y, nameWidth, row.height), v.Sound.name, EditorStyles.label)) EditorGUIUtility.PingObject(v.Sound);
                     GUI.Label(new Rect(row.x + 10 + nameWidth, row.y, clipWidth, row.height), v.Clip != null ? v.Clip.name : "", EditorStyles.miniLabel);
                     RoomGUI.Meter(new Rect(row.x + meterX, row.y + 5, Mathf.Max(20, row.width - meterX - noteWidth - 5), 8), v.Peak);
-                    string flags = (v.Stopping ? "fading  " : "") + (v.Paused ? "paused  " : "") + (v.Occluded ? "behind wall  " : "");
+                    string flags = (v.Waiting ? "waiting for a voice  " : v.Stopping ? "fading  " : "") + (v.Paused ? "paused  " : "") + (v.Occluded ? "behind wall  " : "");
                     string where = v.Sound.space == SpaceMode.Flat ? "" : $"{v.Distance:0.0} m  ";
-                    GUI.Label(new Rect(row.xMax - noteWidth, row.y, noteWidth, row.height), $"{flags}{where}{Decibels.FromLinear(v.Audibility):0.0} dB", RoomGUI.RightNote);
+                    GUI.Label(new Rect(row.xMax - noteWidth, row.y, noteWidth, row.height), $"{flags}{where}{Decibels.FromLinear(v.Waiting ? v.Wanted : v.Audibility):0.0} dB", RoomGUI.RightNote);
                 }
                 using (new EditorGUILayout.HorizontalScope())
                 {
@@ -139,6 +142,7 @@ namespace AudioCenter.Editing
             PlayResult.BusLimit => "bus is full",
             PlayResult.NoFreeVoice => "no free voice",
             PlayResult.NoClip => "has no clip",
+            PlayResult.Waiting => "waits for a free voice",
             _ => "game is paused"
         };
 
@@ -153,7 +157,7 @@ namespace AudioCenter.Editing
                     if (record.sound == null) continue;
                     var r = EditorGUILayout.GetControlRect(false, 18);
                     var old = GUI.contentColor;
-                    if (record.result > PlayResult.PlayedAfterSteal) GUI.contentColor = RoomGUI.Warn;
+                    if (record.result > PlayResult.PlayedAfterSteal && record.result != PlayResult.Waiting) GUI.contentColor = RoomGUI.Warn;
                     GUI.Label(new Rect(r.x, r.y, r.width * 0.5f, r.height), record.sound.name);
                     GUI.Label(new Rect(r.x + r.width * 0.5f, r.y, r.width * 0.5f, r.height), Explain(record.result), RoomGUI.RightNote);
                     GUI.contentColor = old;

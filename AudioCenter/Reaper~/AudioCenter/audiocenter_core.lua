@@ -404,20 +404,105 @@ local function is_preset_name(line)
   return table.concat(bytes):match("^\0[^\0]*\0....$") ~= nil
 end
 
-local function clean_chunk(chunk, skip_items)
+-- Some plug-ins write their state a little differently every time, for example with a date in it. For those, what counts
+-- is the position of their controls. This list is learned, and kept for this computer.
+local restless
+local function restless_list()
+  if not restless then
+    restless = {}
+    for key in R.GetExtState(M.EXT, "restless"):gmatch("%x+") do restless[key] = true end
+  end
+  return restless
+end
+
+local function plugin_key(line) return string.format("%x", M.hash(line:match('"([^"]*)"') or line)) end
+
+local function add_restless(key)
+  if restless_list()[key] then return false end
+  restless[key] = true
+  local keys = {}
+  for k in pairs(restless) do keys[#keys + 1] = k end
+  table.sort(keys)
+  R.SetExtState(M.EXT, "restless", table.concat(keys, " "), true)
+  return true
+end
+
+-- The positions of all controls of every plug-in on a track or take, by plug-in ID. Looks inside containers too.
+local function read_controls(track, take)
+  local out, api, on = {}, take and "TakeFX_" or "TrackFX_", take or track
+  local function visit(fx)
+    local guid = R[api .. "GetFXGUID"](on, fx)
+    if not guid then return end
+    local values = {}
+    for p = 0, R[api .. "GetNumParams"](on, fx) - 1 do values[p + 1] = string.format("%.5f", R[api .. "GetParamNormalized"](on, fx, p)) end
+    out[guid] = table.concat(values, " ")
+    local ok, count = R[api .. "GetNamedConfigParm"](on, fx, "container_count")
+    for i = 0, (ok and tonumber(count) or 0) - 1 do
+      local found, child = R[api .. "GetNamedConfigParm"](on, fx, "container_item." .. i)
+      if found and tonumber(child) then visit(math.floor(tonumber(child))) end
+    end
+  end
+  for fx = 0, R[api .. "GetCount"](on) - 1 do visit(fx) end
+  if track then for fx = 0, R.TrackFX_GetRecCount(track) - 1 do visit(0x1000000 + fx) end end
+  return out
+end
+
+local function item_controls(item)
+  local out = {}
+  for t = 0, R.GetMediaItemNumTakes(item) - 1 do
+    local take = R.GetMediaItemTake(item, t)
+    if take then for guid, values in pairs(read_controls(nil, take)) do out[guid] = values end end
+  end
+  return out
+end
+
+-- Adds each plug-in's state in a chunk to out: out[plug-in ID] = { key, state }.
+local function read_states(lines, out)
+  local key, state, inside
+  for line in lines do
+    local first = line:match("^%s*(%S+)")
+    if first == "<VST" or first == "<AU" or first == "<CLAP" then key, state, inside = plugin_key(line), {}, true
+    elseif inside and first == ">" then
+      inside = false
+      if state[1] and is_preset_name(state[#state]) then state[#state] = nil end
+    elseif inside then state[#state + 1] = first or ""
+    elseif key and (first == "FXID" or first == "TAKEFXID") then
+      local guid = line:match("{.-}")
+      if guid then out[guid] = { key = key, state = table.concat(state) } end
+      key = nil
+    elseif first == "BYPASS" then key = nil end
+  end
+  return out
+end
+
+-- controls: a function that gives the positions of the controls by plug-in ID. Only called when it is needed.
+local function clean_chunk(chunk, skip_items, controls)
   local out, depth, skip_until, plugin = {}, 0, nil, nil
+  local loose, values = false, nil -- Inside or just after a restless plug-in.
   for line in chunk:gmatch("[^\r\n]+") do
     local first = line:match("^%s*(%S+)")
     if first and first:sub(1, 1) == "<" then
       depth = depth + 1
       if skip_items and not skip_until and first == "<ITEM" then skip_until = depth end
-      if first == "<VST" or first == "<AU" or first == "<CLAP" then plugin = depth end
+      if first == "<VST" or first == "<AU" or first == "<CLAP" then 
+        plugin = depth
+        if not skip_until and controls and restless_list()[plugin_key(line)] then
+          loose = true
+          out[#out + 1] = line
+        end
+      end
+    end
+    if loose and first == "BYPASS" then loose = false end
+    if loose and (first == "FXID" or first == "TAKEFXID") then
+      loose = false
+      values = values or controls()
+      out[#out + 1] = values[line:match("{.-}") or ""] or ""
     end
     if first == ">" and plugin == depth then
       plugin = nil
-      if not skip_until and is_preset_name(out[#out]) then out[#out] = nil end
+      if not skip_until and not loose and is_preset_name(out[#out]) then out[#out] = nil end
     end
-    if not skip_until and not (first and QUIET[first]) then out[#out + 1] = line end
+    if not skip_until and not (loose and (plugin or first == ">")) and not (first and QUIET[first]) then out[#out + 1] = line end
     if first == ">" then
       if skip_until == depth then skip_until = nil end
       depth = depth - 1
@@ -429,7 +514,8 @@ M.clean_chunk = clean_chunk
 
 -- A cache makes one pass over the session cheap. Make a new one for every pass.
 function M.new_cache(proj)
-  local cache = { proj = proj, tracks = {}, items = {}, sizes = {}, list = {} }
+  restless = nil -- Another script may have learned more.
+  local cache = { proj = proj, tracks = {}, items = {}, sizes = {}, list = {}, chunks = {}, controls = {} }
   for i = 0, R.CountMediaItems(proj) - 1 do
     local item = R.GetMediaItem(proj, i)
     local at = R.GetMediaItemInfo_Value(item, "D_POSITION")
@@ -438,11 +524,25 @@ function M.new_cache(proj)
   return cache
 end
 
+-- What REAPER says about a track or an item, read once. With keep, it can be compared again after a render.
+local function chunk_of(cache, thing, is_item)
+  local chunk = cache.chunks[thing]
+  if not chunk then
+    local _
+    if is_item then _, chunk = R.GetItemStateChunk(thing, "", false) else _, chunk = R.GetTrackStateChunk(thing, "", false) end
+    if cache.keep then
+      cache.chunks[thing] = chunk
+      cache.controls[thing] = is_item and item_controls(thing) or read_controls(thing)
+    end
+  end
+  return chunk, function() return cache.controls[thing] or (is_item and item_controls(thing) or read_controls(thing)) end
+end
+
 local function track_hash(cache, track)
   local h = cache.tracks[track]
   if h then return h end
-  local _, chunk = R.GetTrackStateChunk(track, "", false)
-  h = M.hash(clean_chunk(chunk, true))
+  local chunk, controls = chunk_of(cache, track, false)
+  h = M.hash(clean_chunk(chunk, true, controls))
   cache.tracks[track] = h
   return h
 end
@@ -450,8 +550,8 @@ end
 local function item_hash(cache, item)
   local h = cache.items[item]
   if h then return h end
-  local _, chunk = R.GetItemStateChunk(item, "", false)
-  h = M.hash(clean_chunk(chunk, false))
+  local chunk, controls = chunk_of(cache, item, true)
+  h = M.hash(clean_chunk(chunk, false, controls))
   for t = 0, R.GetMediaItemNumTakes(item) - 1 do
     local take = R.GetMediaItemTake(item, t)
     local source = take and R.GetMediaItemTake_Source(take)
@@ -505,6 +605,52 @@ function M.status(proj, unity, region, print)
   local path, old = saved:match("^(.*)|(%x+)$")
   if path ~= unity then return "new" end
   return old == print and "sent" or "changed"
+end
+
+-- After a render: a plug-in whose state is new although no control moved changes by itself. True if one was found.
+local function learn_from_render(cache)
+  local found = false
+  for thing, chunk in pairs(cache.chunks) do
+    local is_item = R.ValidatePtr2(cache.proj, thing, "MediaItem*")
+    if is_item or R.ValidatePtr2(cache.proj, thing, "MediaTrack*") then
+      local _, now
+      if is_item then _, now = R.GetItemStateChunk(thing, "", false) else _, now = R.GetTrackStateChunk(thing, "", false) end
+      if now ~= chunk then
+        local before, after, controls = read_states(chunk:gmatch("[^\r\n]+"), {}), read_states(now:gmatch("[^\r\n]+"), {}), nil
+        for guid, b in pairs(before) do
+          local a = after[guid]
+          if a and a.key == b.key and a.state ~= b.state then
+            controls = controls or (is_item and item_controls(thing) or read_controls(thing))
+            if controls[guid] == cache.controls[thing][guid] and add_restless(a.key) then found = true end
+          end
+        end
+      end
+    end
+  end
+  if found then cache.tracks, cache.items = {}, {} end
+  return found
+end
+
+-- Right after a session opens, every plug-in should hold what the file holds. One that does not changes by itself.
+function M.learn_from_file(proj, path)
+  if R.IsProjectDirty(proj) ~= 0 or not R.EnumProjExtState(proj, M.EXT .. "_sent", 0) then return false end
+  local f = io.open(path, "rb")
+  if not f then return false end
+  local saved = read_states(f:lines(), {})
+  f:close()
+  local live, found = {}, false
+  local function read(track)
+    local _, chunk = R.GetTrackStateChunk(track, "", false)
+    read_states(chunk:gmatch("[^\r\n]+"), live)
+  end
+  read(R.GetMasterTrack(proj))
+  for i = 0, R.CountTracks(proj) - 1 do read(R.GetTrack(proj, i)) end
+  for guid, now in pairs(live) do
+    local old = saved[guid]
+    if old and old.key == now.key and old.state ~= now.state and add_restless(now.key) then found = true end
+  end
+  if found then M.tell_panel() end
+  return found
 end
 
 -- ---------------------------------------------------------------- problems worth fixing before sending
@@ -656,13 +802,48 @@ end
 -- What was sent is not an edit, so REAPER does not count it as a change. This tells an open panel to look again.
 function M.tell_panel() R.SetExtState(M.EXT, "news", tostring(R.time_precise()), false) end
 
-M.busy = false
+M.busy = false -- This script is sending.
+
+-- Two sends at once would mix up each other's render settings, so the whole of REAPER sends one at a time.
+local LOCK = "sending"
+function M.sending() return M.busy or R.GetExtState(M.EXT, LOCK) ~= "" end
+local function lock()
+  M.busy = true
+  R.SetExtState(M.EXT, LOCK, "1", false)
+end
+local function unlock()
+  if M.busy then R.DeleteExtState(M.EXT, LOCK, false) end
+  M.busy = false
+end
+
+-- REAPER remembers every folder it renders to. Always the same one keeps its list of recent folders clean.
+local function render_folder(unity)
+  local folder = unity .. "/Library/AudioCenter/Rendering"
+  R.RecursiveCreateDirectory(folder, 0)
+  R.EnumerateFiles(folder, -1)
+  local old, i = {}, 0
+  local name = R.EnumerateFiles(folder, 0)
+  while name do
+    -- Left by a send that was cut off.
+    local at = tonumber(name:match("^(%d+)%-%d+_%d+"))
+    if at and os.time() - at > 3600 then old[#old + 1] = name end
+    i = i + 1
+    name = R.EnumerateFiles(folder, i)
+  end
+  for _, n in ipairs(old) do os.remove(folder .. "/" .. n) end
+  return folder
+end
 
 -- Renders regions one by one and hands them to Unity. Runs across defer cycles.
 -- options: progress(done, total, name), finished(sent, errors)
 function M.send(proj, rpp, unity, regions, options)
   options = options or {}
+  if M.sending() then
+    if options.finished then options.finished(0, { "Another send is still running." }) end
+    return
+  end
   local rules, cache, jobs, errors = M.rules(unity), M.new_cache(proj), {}, {}
+  cache.keep = true
   local prints = {}
   for _, region in ipairs(regions) do
     local outputs, err = M.outputs(proj, region)
@@ -676,13 +857,15 @@ function M.send(proj, rpp, unity, regions, options)
     else errors[#errors + 1] = region.name .. ": " .. err end
   end
   local function finish(sent)
-    M.busy = false
+    unlock()
     if options.finished then options.finished(sent, errors) end
   end
   if #jobs == 0 then return finish(0) end
 
-  local batch = unity .. "/Library/AudioCenter/Incoming/" .. os.time() .. "-" .. math.random(1000, 9999)
+  local id = os.time() .. "-" .. math.random(1000, 9999)
+  local batch, rendering = unity .. "/Library/AudioCenter/Incoming/" .. id, render_folder(unity)
   R.RecursiveCreateDirectory(batch, 0)
+  for _, job in ipairs(jobs) do job.stem = id .. "_" .. job.stem end
   local saved, done = save_render_settings(proj), {}
   local restored = false
   local function restore()
@@ -691,8 +874,20 @@ function M.send(proj, rpp, unity, regions, options)
     restore_render_settings(proj, saved)
     R.UpdateArrange()
   end
-  M.busy = true
-  M.on_exit = restore
+  lock()
+  M.on_exit = function() restore() unlock() end
+
+  -- REAPER does not run atexit after a script error, so an error must not leave the lock or the render settings behind.
+  local function careful(step)
+    local ok, err = xpcall(step, debug.traceback)
+    if ok then return end
+    restore()
+    M.on_exit = nil
+    unlock()
+    errors[#errors + 1] = "The send stopped because of an error: " .. tostring(err):match("[^\r\n]*")
+    R.ShowConsoleMsg("Audio Center: " .. tostring(err) .. "\n")
+    if options.finished then options.finished(0, errors) end
+  end
 
   local function deliver()
     restore()
@@ -734,6 +929,9 @@ function M.send(proj, rpp, unity, regions, options)
       errors[#errors + 1] = "The note for Unity could not be written: " .. tostring(err)
       return finish(0)
     end
+    if learn_from_render(cache) then
+      for _, region in ipairs(regions) do if prints[region.guid] then prints[region.guid] = M.fingerprint(cache, region, rules) end end
+    end
     for guid, whole in pairs(complete) do
       if whole then R.SetProjExtState(proj, M.EXT .. "_sent", guid, unity .. "|" .. prints[guid]) end
     end
@@ -754,7 +952,7 @@ function M.send(proj, rpp, unity, regions, options)
     end
     if options.progress then options.progress(index - 1, #jobs, job.name) end
     R.SelectProjectInstance(proj)
-    local path = set_job(proj, job, batch)
+    local path = set_job(proj, job, rendering)
     -- REAPER takes media offline while another app is in front, and offline media renders as silence.
     R.Main_OnCommand(40101, 0) -- Set all media online.
     R.Main_OnCommand(42230, 0) -- Render with the most recent settings and close the window.
@@ -765,27 +963,37 @@ function M.send(proj, rpp, unity, regions, options)
       if size and size ~= last then began = R.time_precise() end
       last = size or -1
       if steady >= 2 then
-        job.ok, job.file, job.silent = true, path:match("[^/\\]+$"), is_silent(path)
-        done[#done + 1] = job
+        job.file, job.silent = path:match("([^/\\_]+)$"), is_silent(path)
+        local moved, why = os.rename(path, batch .. "/" .. job.file)
+        if moved then
+          job.ok = true
+          done[#done + 1] = job
+        else
+          errors[#errors + 1] = job.name .. ": " .. tostring(why)
+          os.remove(path)
+        end
         return next_job()
       end
       if R.time_precise() - began > 10 then
         errors[#errors + 1] = job.name .. (size and ": the file was never finished." or ": no file was made. Was the render cancelled?")
         return deliver()
       end
-      R.defer(wait)
+      R.defer(function() careful(wait) end)
     end
-    R.defer(wait)
+    R.defer(function() careful(wait) end)
   end
-  next_job()
+  careful(next_job)
 end
 
-R.atexit(function() if M.on_exit then M.on_exit() end end)
+R.atexit(function()
+  if M.on_exit then M.on_exit() end
+  unlock()
+end)
 
 -- Everything a Send action does around the rendering. pick: "changed", "selected" or "all".
 function M.send_action(pick, options)
   options = options or {}
-  if M.busy then return end
+  if M.sending() then return M.tip("Another send is still running") end
   local proj, rpp = M.project()
   if rpp == "" then
     M.say("Save the session first. Unity keeps a link to it, so Edit in REAPER can bring you back.")
@@ -960,14 +1168,28 @@ function M.offer_startup(file)
 end
 
 -- Only the newest listener stays alive, so starting it twice does no harm.
-function M.listen()
-  local mine, dir, last = R.genGuid(""), M.data_dir(), 0
+-- with_reaper: started together with REAPER, so the sessions that are open now have just been opened.
+function M.listen(with_reaper)
+  local mine, dir, last, known = R.genGuid(""), M.data_dir(), 0, {}
+  local function look_at_sessions(learn)
+    local open, i = {}, 0
+    local proj, path = R.EnumProjects(0)
+    while proj do
+      open[tostring(proj)] = path
+      if learn and path ~= "" and known[tostring(proj)] ~= path then pcall(M.learn_from_file, proj, path) end
+      i = i + 1
+      proj, path = R.EnumProjects(i)
+    end
+    known = open
+  end
+  look_at_sessions(with_reaper)
   R.SetExtState(M.EXT, "listener", mine, false)
   local function tick()
     if R.GetExtState(M.EXT, "listener") ~= mine then return end
     local now = R.time_precise()
     if now - last >= 0.5 then
       last = now
+      if not M.sending() then look_at_sessions(true) end
       write_all(dir .. "/listening.txt", tostring(os.time()))
       R.EnumerateFiles(dir .. "/requests", -1) -- Forget REAPER's cached listing.
       local name = R.EnumerateFiles(dir .. "/requests", 0)

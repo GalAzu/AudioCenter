@@ -48,6 +48,8 @@ namespace AudioCenter
     public enum PlayResult
     {
         Played, PlayedAfterSteal,
-        Cooldown, Probability, OutOfRange, InstanceLimit, BusLimit, NoFreeVoice, NoClip, GamePaused
+        Cooldown, Probability, OutOfRange, InstanceLimit, BusLimit, NoFreeVoice, NoClip, GamePaused,
+        /// <summary>A loop that starts as soon as a voice is free.</summary>
+        Waiting
     }
 }

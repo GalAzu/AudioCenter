@@ -20,8 +20,10 @@ namespace AudioCenter
 
         internal Voice Voice => voice != null && voice.Generation == generation && voice.InUse ? voice : null;
 
-        /// <summary>True until the sound has fully ended, including its fade out.</summary>
+        /// <summary>True until the sound has fully ended, including its fade out. Also true for a loop that waits.</summary>
         public bool IsPlaying => Voice != null;
+        /// <summary>True while a loop is silent because more important or louder sounds use every voice. It comes back by itself.</summary>
+        public bool IsWaiting => Voice != null && voice.Waiting;
         public SoundEvent Sound => Voice?.Sound;
 
         /// <param name="fadeSeconds">Leave out to use the sound event's own fade.</param>
