@@ -20,7 +20,7 @@ https://github.com/GalAzu/AudioCenter.git?path=/AudioCenter
 
 The setup window opens by itself. It makes your mixer, brings in your audio and can build a playable demo. The [illustrated guide](AudioCenter/Documentation~/Getting-started.md) shows each step.
 
-To stay on one version, add its tag from the [releases page](https://github.com/GalAzu/AudioCenter/releases) to the end of the address, for example `?path=/AudioCenter#v0.3.0`.
+To stay on one version, add its tag from the [releases page](https://github.com/GalAzu/AudioCenter/releases) to the end of the address, for example `?path=/AudioCenter#v0.4.0`.
 
 ## From REAPER to the game
 
